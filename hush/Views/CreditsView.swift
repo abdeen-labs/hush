@@ -18,8 +18,8 @@ struct CreditsView: View {
                     Section("Sound Credits") {
                         VStack(alignment: .leading, spacing: 10) {
                             creditRow(
-                                text: "Some sounds sourced from Moodist (moodist.mvze.net)",
-                                detail: "MIT License"
+                                text: "Most sounds are from Moodist (moodist.mvze.net)",
+                                detail: "MIT License, with some under the Pixabay Content License or CC0"
                             )
 
                             if let url = URL(string: "https://github.com/remvze/moodist") {

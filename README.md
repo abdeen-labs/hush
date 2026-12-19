@@ -66,8 +66,8 @@ Hush is licensed under the [GNU General Public License v3.0](LICENSE).
 
 ## Acknowledgments
 
-- Some ambient sounds are sourced from [Moodist](https://moodist.mvze.net) ([GitHub](https://github.com/remvze/moodist)) by [@remvze](https://github.com/remvze), licensed under MIT
-- Sound assets are licensed under:
+- Most ambient sounds are from [Moodist](https://moodist.mvze.net) ([GitHub](https://github.com/remvze/moodist)) by [@remvze](https://github.com/remvze), which is MIT-licensed and includes some sounds under the two licenses below
+- The other sounds are licensed under:
   - [Pixabay Content License](https://pixabay.com/service/license-summary/)
   - [CC0 (Creative Commons Zero)](https://creativecommons.org/publicdomain/zero/1.0/)
 

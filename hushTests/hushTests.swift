@@ -914,7 +914,7 @@ struct SoundAssetTests {
                             license: .cc0, crossfadeStyle: .stochastic, isMono: false)
         let b = SoundAsset(id: "same", displayName: "B", category: .fire,
                             fileName: "b", fileExtension: "wav", subdirectory: "T",
-                            license: .mit, crossfadeStyle: .rhythmic, isMono: true)
+                            license: .moodist, crossfadeStyle: .rhythmic, isMono: true)
 
         #expect(a == b)
         #expect(a.hashValue == b.hashValue)

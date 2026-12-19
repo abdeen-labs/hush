@@ -4,15 +4,18 @@ Third-Party Licenses
 This file documents the licenses of third-party assets included in Hush.
 
 
-1. Moodist — MIT License
--------------------------
+1. Moodist — MIT License, with sounds under other licenses
+----------------------------------------------------------
 
-Some ambient sound files in this project are sourced from Moodist
+The sounds in hush/Resources/MoodistSounds come from Moodist
 (https://moodist.mvze.net, https://github.com/remvze/moodist) by @remvze.
+Moodist is released under the MIT License below, and says that some of its
+sounds come from third parties under the Pixabay Content License (section 2)
+or CC0 (section 3). It doesn't say which sounds those are.
 
 MIT License
 
-Copyright (c) Moodist contributors
+Copyright (c) 2023 MAZE
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
