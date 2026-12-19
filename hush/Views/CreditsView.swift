@@ -46,6 +46,18 @@ struct CreditsView: View {
                         )
                     }
 
+                    Section("Software Credits") {
+                        creditRow(
+                            text: "Lottie by Airbnb plays the launch animation",
+                            detail: "Apache License 2.0"
+                        )
+                    }
+
+                    Section {
+                        NavigationLink("License Texts") {
+                            LicenseTextsView()
+                        }
+                    }
                 }
                 .scrollContentBackground(.hidden)
                 .listStyle(.insetGrouped)
@@ -72,5 +84,34 @@ struct CreditsView: View {
                 .font(.caption)
                 .foregroundStyle(HushPalette.textSecondary)
         }
+    }
+}
+
+/// The full license texts, from `Resources/LICENSE-THIRD-PARTY.txt`.
+private struct LicenseTextsView: View {
+    private static let paragraphs: [String] = {
+        guard let url = Bundle.main.url(forResource: "LICENSE-THIRD-PARTY", withExtension: "txt"),
+              let text = try? String(contentsOf: url, encoding: .utf8) else { return [] }
+        return text.components(separatedBy: "\n\n")
+    }()
+
+    var body: some View {
+        ZStack {
+            HushBackdrop()
+
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 12) {
+                    ForEach(Self.paragraphs.indices, id: \.self) { index in
+                        Text(verbatim: Self.paragraphs[index])
+                            .font(.caption)
+                            .foregroundStyle(HushPalette.textSecondary)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding()
+            }
+        }
+        .navigationTitle("License Texts")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

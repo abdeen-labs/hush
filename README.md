@@ -71,4 +71,6 @@ Hush is licensed under the [GNU General Public License v3.0](LICENSE).
   - [Pixabay Content License](https://pixabay.com/service/license-summary/)
   - [CC0 (Creative Commons Zero)](https://creativecommons.org/publicdomain/zero/1.0/)
 
-See [LICENSE-THIRD-PARTY](LICENSE-THIRD-PARTY) for full license texts.
+The launch animation plays with [Lottie](https://github.com/airbnb/lottie-ios) by Airbnb, under the Apache License 2.0.
+
+See [LICENSE-THIRD-PARTY.txt](hush/Resources/LICENSE-THIRD-PARTY.txt) for full license texts.
