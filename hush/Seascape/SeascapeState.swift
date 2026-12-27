@@ -124,11 +124,39 @@ nonisolated struct SeascapeState: Equatable, Sendable {
 
     /// Where the moon sits. Paused it rests half behind the water, as on the
     /// icon; playing it rises; a running timer takes it from high in the sky
-    /// to fully set as the time runs out.
-    static func altitude(isPlaying: Bool, timerRemaining: Double?) -> Double {
-        guard isPlaying else { return 0 }
+    /// to fully set as the time runs out, and there it stays.
+    static func altitude(isPlaying: Bool, timerRemaining: Double?, hasSet: Bool = false) -> Double {
+        guard isPlaying else { return hasSet ? -1 : 0 }
         guard let timerRemaining else { return 1 }
-        return max(0, min(1, timerRemaining)) * 2 - 1
+        return moonset(timerRemaining: timerRemaining)
+    }
+
+    /// The moon touches the water halfway through, then sinks slowly enough
+    /// that its last edge goes under as the time does. (Its top is level with
+    /// the waves near `edge`, long before -1; what's left past that is the
+    /// glow.)
+    static func moonset(timerRemaining: Double) -> Double {
+        let left = max(0, min(1, timerRemaining))
+        let edge = -0.28, afterglow = 0.04
+        if left >= 0.5 { return left * 2 - 1 }
+        if left >= afterglow { return edge * (0.5 - left) / (0.5 - afterglow) }
+        return edge + (-1 - edge) * (1 - left / afterglow)
+    }
+
+    /// Where the moon and the waterline sit in the view.
+    var composition: SeascapeComposition {
+        get { SeascapeComposition(moonX: moonX, horizon: horizon, moonRadius: moonRadius) }
+        set {
+            moonX = newValue.moonX
+            horizon = newValue.horizon
+            moonRadius = newValue.moonRadius
+        }
+    }
+
+    func composed(_ composition: SeascapeComposition) -> SeascapeState {
+        var state = self
+        state.composition = composition
+        return state
     }
 
     // MARK: - Vector form
@@ -159,6 +187,14 @@ nonisolated struct SeascapeState: Equatable, Sendable {
             moonX = v[34]; horizon = v[35]; moonRadius = v[36]; daylight = v[37]
         }
     }
+}
+
+/// The part of a seascape that belongs to the layout around it rather than to
+/// the mix. It moves with that layout, at its pace, and never with the weather.
+nonisolated struct SeascapeComposition: Equatable, Sendable {
+    var moonX: Double
+    var horizon: Double
+    var moonRadius: Double
 }
 
 /// `SeascapeState` flattened for SwiftUI's animation system.

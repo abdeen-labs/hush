@@ -108,6 +108,12 @@ final class PlayerViewModel {
     /// session restore). Layer lists key on it so a swap replaces the rows
     /// in one cut instead of fading old and new rows over each other.
     private(set) var mixGeneration = 0
+    /// The last timer ran to its end and nothing has played since: the moon
+    /// stays under the water until something does.
+    private(set) var hasTimerRunOut = false
+    /// One mix is giving way to the next. The engine stops and starts in
+    /// between, which isn't a pause to anyone listening or looking.
+    @ObservationIgnored private var isSwappingMix = false
     var showTimer = false
     var showSettings = false
     var activeWarning: PlayerWarning?
@@ -152,6 +158,7 @@ final class PlayerViewModel {
     func clearSession() {
         stop()
         stopTimer()
+        hasTimerRunOut = false
         activeSources = []
         currentPreset = nil
         lastRemovedLayer = nil
@@ -209,7 +216,7 @@ final class PlayerViewModel {
         }
 
         engine.onPlaybackStateChanged = { [weak self] playing in
-            guard let self else { return }
+            guard let self, !self.isSwappingMix else { return }
             withAnimation(HushMotion.slow) {
                 self.isPlaying = playing
             }
@@ -357,21 +364,31 @@ final class PlayerViewModel {
     // MARK: - Preset Loading
 
     func loadPreset(_ preset: Preset) {
-        stop()
-        replaceActiveSources(with: preset.sources, preset: preset)
-        // Built-in scenes like Deep Work carry beat generators — the safety
-        // and headphone warnings must fire here, not just in addSource.
-        warnIfNeeded(for: activeSources)
-        // play() calls applyCurrentSources() internally — don't double-apply
-        play()
+        playNewMix(preset.sources, preset: preset)
     }
 
     func randomMix() {
-        stop()
-        replaceActiveSources(with: pickRandomMixSources(), preset: nil)
+        playNewMix(pickRandomMixSources(), preset: nil)
+    }
+
+    /// Fades the engine out of the old mix and into the new one. `isPlaying`
+    /// changes at most once, at the end: a scene picked while another plays
+    /// never shows "Play" in between.
+    private func playNewMix(_ sources: [SoundSource], preset: Preset?) {
+        isSwappingMix = true
+        defer { isSwappingMix = false }
+        engine.stop()
+        replaceActiveSources(with: sources, preset: preset)
+        // Built-in scenes like Deep Work carry beat generators — the safety
+        // and headphone warnings must fire here, not just in addSource.
         warnIfNeeded(for: activeSources)
-        // play() calls applyCurrentSources() internally — don't double-apply
-        play()
+        if activeSources.isEmpty {
+            // Every sound in it was a deleted import.
+            stop()
+        } else {
+            // play() calls applyCurrentSources() internally — don't double-apply
+            play()
+        }
     }
 
     /// The one path for swapping in a whole new mix (preset load, Surprise
@@ -382,6 +399,7 @@ final class PlayerViewModel {
     /// drive it without starting the engine.
     func replaceActiveSources(with sources: [SoundSource], preset: Preset?, animated: Bool = true) {
         lastRemovedLayer = nil
+        hasTimerRunOut = false
         let kept = droppingDeletedUserImports(sources)
         var resolvedPreset = preset
         if let preset {
@@ -839,6 +857,7 @@ final class PlayerViewModel {
             // Not simply true: the system can refuse to start, as it does
             // during a phone call.
             isPlaying = engine.isPlaying
+            if isPlaying { hasTimerRunOut = false }
         }
         applyTimerFadeIfNeeded()
     }
@@ -865,6 +884,7 @@ final class PlayerViewModel {
     // MARK: - Timer
 
     func startTimer(duration: TimeInterval) {
+        hasTimerRunOut = false
         timerState.start(duration: duration)
         if duration > 0 {
             lastTimerDuration = duration
@@ -895,6 +915,7 @@ final class PlayerViewModel {
         // ending with no sign at all.
         if isSceneActive { cancelTimerNotification() }
         let wasPlaying = isPlaying
+        hasTimerRunOut = wasPlaying
         stop()
         // Reset the fade multiplier the expiring timer drove toward 0 —
         // otherwise the next play() would fade in to near-silence.

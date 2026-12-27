@@ -23,10 +23,10 @@ struct MixLayers: View {
                         .transition(.opacity)
                 }
             }
-            // A new mix is a new stack: the old rows leave at once and the
-            // new ones fade in, never both on screen.
+            // A new mix is a new stack: the old rows leave before the new
+            // ones fade in, never both on screen.
             .id(viewModel.mixGeneration)
-            .transition(.asymmetric(insertion: .opacity, removal: .identity))
+            .transition(.hushSwap)
         }
     }
 }
@@ -125,7 +125,8 @@ private struct LayerRow: View {
             icon: isMissing ? "exclamationmark.triangle.fill" : source.displayIcon,
             level: $volume,
             tint: viewModel.palette(for: colorScheme).faderTint,
-            trailingInset: dynamicTypeSize.isAccessibilitySize ? 0 : (isMissing ? 1 : 2) * Self.buttonSize + 6
+            trailingInset: dynamicTypeSize.isAccessibilitySize ? 0 : (isMissing ? 1 : 2) * Self.buttonSize + 6,
+            motion: source.effectiveMotion
         )
         // Level first, then the buttons drawn over it.
         .accessibilitySortPriority(1)

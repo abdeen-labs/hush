@@ -5,6 +5,7 @@ import SwiftUI
 struct DockShade: View {
     let viewModel: PlayerViewModel
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let water = viewModel.palette(for: colorScheme).waves[3].color
@@ -16,6 +17,7 @@ struct DockShade: View {
             ],
             startPoint: .top, endPoint: .bottom
         )
+        .animation(HushMotion.sea(reduceMotion: reduceMotion), value: water)
         .padding(.top, -28)
         .ignoresSafeArea(edges: .bottom)
         .allowsHitTesting(false)
@@ -26,6 +28,8 @@ struct DockShade: View {
 /// The floating transport: Play/Pause, the neighboring scenes, the timer.
 struct TransportDock: View {
     let viewModel: PlayerViewModel
+    /// Called right before a skip swaps the mix.
+    let onSkip: () -> Void
     let onOpenTimer: (_ choosingDuration: Bool) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -86,6 +90,8 @@ struct TransportDock: View {
                 Text(viewModel.isPlaying ? "Pause" : "Play")
                     .font(.body.weight(.semibold))
                     .lineLimit(1)
+                    // Fading, the two words read through each other.
+                    .contentTransition(.identity)
             }
             .foregroundStyle(isEmpty ? HushPalette.textPrimary.opacity(0.6) : HushPalette.onAccent)
             .frame(maxWidth: .infinity)
@@ -100,6 +106,7 @@ struct TransportDock: View {
 
     private func skipButton(forward: Bool) -> some View {
         Button {
+            onSkip()
             viewModel.cyclePreset(forward: forward)
         } label: {
             Image(systemName: forward ? "forward.end.fill" : "backward.end.fill")

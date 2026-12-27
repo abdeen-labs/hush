@@ -48,7 +48,69 @@ struct MixGenerationTests {
     }
 }
 
+// MARK: - After a timer
+
+@MainActor
+@Suite(.serialized)
+struct TimerRunOutTests {
+    /// A playing mix whose timer ran out a second ago.
+    private func expire(isPlaying: Bool) -> PlayerViewModel {
+        let vm = PlayerViewModel()
+        vm.replaceActiveSources(with: layers(2), preset: nil, animated: false)
+        vm.isPlaying = isPlaying
+        vm.timerState.start(duration: 60, now: .now.addingTimeInterval(-61))
+        // Not active yet, so nothing chimes.
+        vm.handleScenePhaseChange(.active)
+        return vm
+    }
+
+    @Test func theMoonStaysSetUntilTheNextMix() {
+        let vm = expire(isPlaying: true)
+        #expect(!vm.isPlaying)
+        #expect(vm.hasTimerRunOut)
+        vm.replaceActiveSources(with: layers(3), preset: nil)
+        #expect(!vm.hasTimerRunOut)
+    }
+
+    @Test func aTimerThatEndedNothingSetsNothing() {
+        #expect(!expire(isPlaying: false).hasTimerRunOut)
+    }
+}
+
 #if os(iOS)
+// MARK: - Haptics
+
+@MainActor
+struct PlayerMomentTests {
+
+    private func moment(_ change: (inout PlayerMoment) -> Void = { _ in }) -> PlayerMoment {
+        var moment = PlayerMoment()
+        moment.isPlaying = true
+        moment.layerCount = 2
+        change(&moment)
+        return moment
+    }
+
+    @Test func aSceneSwapIsOneTapHoweverMuchItChanges() {
+        let swapped = moment { $0.mixGeneration = 1; $0.layerCount = 4 }
+        #expect(swapped.feedback(after: moment()) == .selection)
+        #expect(swapped.feedback(after: moment { $0.isPlaying = false }) == .selection)
+    }
+
+    @Test func addingAndRemovingTapLightly() {
+        #expect(moment { $0.layerCount = 3 }.feedback(after: moment()) == .impact(weight: .light))
+        let emptied = moment { $0.layerCount = 0; $0.isPlaying = false }
+        #expect(emptied.feedback(after: moment { $0.layerCount = 1 }) == .selection, "the last one also stops the mix")
+    }
+
+    @Test func startingATimerLeavesTheTapToItsButton() {
+        let started = moment { $0.timerEnd = .now }
+        #expect(started.feedback(after: moment { $0.isPlaying = false }) == nil)
+        #expect(moment { $0.isPlaying = false }.feedback(after: started) == .selection, "running out")
+        #expect(moment().feedback(after: moment()) == nil)
+    }
+}
+
 // MARK: - Scene list anchor
 
 @MainActor

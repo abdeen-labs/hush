@@ -104,6 +104,7 @@ struct EditPresetSheet: View {
         .tint(HushPalette.accentSoft)
         // Swipe-down would silently drop edits; Cancel asks first instead.
         .interactiveDismissDisabled(hasChanges)
+        .sensoryFeedback(.impact(weight: .light), trigger: sources.count)
         .sheet(isPresented: $showAddSound) {
             SoundPickerGrid(activeSources: sources) { type in
                 var source = SoundSource(type: type, volume: AudioConstants.defaultSourceVolume)
@@ -138,7 +139,7 @@ struct EditPresetSheet: View {
         .padding(.top, 92)
         .background {
             SceneArt(sources: sources, id: preset.id, horizon: 0.42)
-                .animation(reduceMotion ? .easeInOut(duration: 0.2) : .smooth(duration: 0.8), value: sources)
+                .animation(reduceMotion ? .easeInOut(duration: 0.2) : HushMotion.tide, value: sources)
         }
         .clipShape(RoundedRectangle(cornerRadius: HushRadius.lg, style: .continuous))
         .accessibilityElement(children: .combine)

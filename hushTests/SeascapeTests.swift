@@ -42,6 +42,25 @@ struct SeascapeStateTests {
         #expect(SeascapeState.altitude(isPlaying: true, timerRemaining: 1) == 1)
         #expect(SeascapeState.altitude(isPlaying: true, timerRemaining: 0.5) == 0)
         #expect(SeascapeState.altitude(isPlaying: true, timerRemaining: 0) == -1)
+        #expect(SeascapeState.altitude(isPlaying: false, timerRemaining: nil, hasSet: true) == -1, "and stays set")
+        #expect(SeascapeState.altitude(isPlaying: true, timerRemaining: nil, hasSet: true) == 1)
+    }
+
+    @Test func theMoonSinksSteadilyAndLeavesWithTheTime() {
+        let path = (0...1000).reversed().map { SeascapeState.moonset(timerRemaining: Double($0) / 1000) }
+        #expect(zip(path, path.dropFirst()).allSatisfy { $0 > $1 })
+        // Its top edge goes under at about -0.33.
+        #expect(SeascapeState.moonset(timerRemaining: 0.05) > -0.3, "still a sliver of it near the end")
+    }
+
+    /// Where the moon sits follows the layout; only the rest is eased.
+    @Test func compositionIsItsOwnPart() {
+        var state = SeascapeState(sources: [], isDark: true)
+        state.altitude = 0.5
+        let moved = state.composed(SeascapeComposition(moonX: 0.8, horizon: 0.3, moonRadius: 0.1))
+        #expect(moved.composition == SeascapeComposition(moonX: 0.8, horizon: 0.3, moonRadius: 0.1))
+        #expect(moved.altitude == 0.5)
+        #expect(moved.composed(state.composition) == state)
     }
 
     @Test func vectorRoundTripsAndFillsTheShaderUniforms() throws {
@@ -108,5 +127,13 @@ struct LevelFaderTests {
         #expect(LevelFader.level(from: 0.9, translation: 100, width: 200) == 1)
         #expect(LevelFader.level(from: 0.1, translation: -100, width: 200) == 0)
         #expect(LevelFader.level(from: 0.4, translation: 10, width: 0) == 0.4)
+    }
+
+    @Test func detentsTickPerTenthAndMarkTheEnds() {
+        #expect(LevelFader.Detent(0.42) == LevelFader.Detent(0.48))
+        #expect(LevelFader.Detent(0.42) != LevelFader.Detent(0.52))
+        #expect(LevelFader.Detent(0).isEnd)
+        #expect(LevelFader.Detent(1).isEnd)
+        #expect(!LevelFader.Detent(0.02).isEnd)
     }
 }

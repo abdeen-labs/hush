@@ -87,10 +87,12 @@ private struct PillLabel: View {
                 .lineLimit(1)
         }
         .foregroundStyle(isOn ? HushPalette.onAccent : HushPalette.textPrimary)
+        .contentTransition(.identity)
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
         .frame(minHeight: 44)
-        .background { if isOn { Capsule().fill(HushPalette.accent) } }
+        .background { Capsule().fill(HushPalette.accent).opacity(isOn ? 1 : 0) }
+        .animation(HushMotion.quick, value: isOn)
         .hushGlass(in: Capsule(), interactive: true)
         .contentShape(Capsule())
     }

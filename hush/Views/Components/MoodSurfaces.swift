@@ -16,7 +16,7 @@ struct SheetBackdrop: View {
     var body: some View {
         SeascapePalette.palette(for: mood, isDark: colorScheme == .dark).skyTop.color
             .ignoresSafeArea()
-            .animation(reduceMotion ? nil : .smooth(duration: 0.8), value: mood)
+            .animation(reduceMotion ? nil : HushMotion.tide, value: mood)
     }
 }
 

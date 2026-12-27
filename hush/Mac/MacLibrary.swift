@@ -260,6 +260,12 @@ private struct MacSoundRow: View {
         }
         .frame(height: 24)
         .opacity(isEnabled ? 1 : 0.45)
+        .background {
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(HushPalette.textPrimary.opacity(isHovering && isEnabled ? 0.07 : 0))
+                .padding(.horizontal, -6)
+        }
+        .animation(HushMotion.quick, value: isHovering)
         .onHover { isHovering = $0 }
     }
 }

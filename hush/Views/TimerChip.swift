@@ -37,7 +37,8 @@ struct TimerChip: View {
                     .font(.subheadline.weight(.semibold))
                     .monospacedDigit()
                     .lineLimit(1)
-                    .contentTransition(reduceMotion ? .identity : .numericText(countsDown: true))
+                    // The countdown over the moon rolls; one is enough.
+                    .contentTransition(.identity)
             }
             .foregroundStyle(HushPalette.textPrimary)
             .padding(.horizontal, 14)
@@ -50,8 +51,10 @@ struct TimerChip: View {
                     Capsule()
                         .fill(HushPalette.textPrimary.opacity(0.1))
                         .strokeBorder(HushPalette.textPrimary.opacity(0.5), lineWidth: 1)
+                        .transition(.opacity)
                 }
             }
+            .animation(reduceMotion ? nil : HushMotion.standard, value: timer.isRunning)
             .contentShape(Capsule())
         }
         .buttonStyle(TapOrLongPressButtonStyle(onLongPress: chooseDuration))

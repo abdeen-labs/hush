@@ -10,7 +10,11 @@ import SwiftData
 /// the layers, the dock) read it themselves.
 struct PlayerView: View {
     @Bindable var viewModel: PlayerViewModel
+    /// Onboarding's sea, when it was just here: this one carries on from it.
+    var opening: SeascapeOpening?
 
+    /// The controls come up over a sea that's already there.
+    @State private var hasSurfaced = false
     @State private var showSaveScene = false
     @State private var sceneName = ""
     @State private var sceneIcon = "star.fill"
@@ -94,25 +98,29 @@ struct PlayerView: View {
                 composition: composition,
                 scroll: scroll,
                 isAlwaysDimmed: !isTitleOnWave,
-                isVisible: !isSeaCovered
+                isVisible: !isSeaCovered,
+                opening: opening
             )
 
-            switch layout {
-            case .singleColumn:
-                singleColumn
-            case let .split(leading, gutter, trailing):
-                // Split at the fold (iPhone Duo) or down the middle
-                // (iPad): no control ever straddles the crease.
-                HStack(spacing: 0) {
-                    playerPane
-                        .frame(width: leading)
-                    Color.clear
-                        .frame(width: gutter)
-                        .accessibilityHidden(true)
-                    scenesPane
-                        .frame(width: trailing)
+            Group {
+                switch layout {
+                case .singleColumn:
+                    singleColumn
+                case let .split(leading, gutter, trailing):
+                    // Split at the fold (iPhone Duo) or down the middle
+                    // (iPad): no control ever straddles the crease.
+                    HStack(spacing: 0) {
+                        playerPane
+                            .frame(width: leading)
+                        Color.clear
+                            .frame(width: gutter)
+                            .accessibilityHidden(true)
+                        scenesPane
+                            .frame(width: trailing)
+                    }
                 }
             }
+            .opacity(opening == nil || hasSurfaced ? 1 : 0)
 
             PlayerTopFade(
                 viewModel: viewModel,
@@ -135,7 +143,10 @@ struct PlayerView: View {
         .ignoresSafeArea(.keyboard)
         .modifier(PlayerHaptics(viewModel: viewModel, saveFeedbackCount: saveFeedbackCount))
         .tint(HushPalette.accentSoft)
-        .onAppear(perform: startFirstSceneAfterOnboardingIfNeeded)
+        .task {
+            // Once the moon is clear of where the title goes.
+            withAnimation(.easeOut(duration: 0.6).delay(reduceMotion ? 0 : 0.35)) { hasSurfaced = true }
+        }
         // One toast at a time, newest wins: a fresh layer removal
         // replaces a pending hidden-scene undo.
         .onChange(of: viewModel.lastRemovedLayer?.id) { _, id in
@@ -321,7 +332,7 @@ struct PlayerView: View {
     private var bottomBar: some View {
         VStack(spacing: 0) {
             undoToast
-            TransportDock(viewModel: viewModel) { choosingDuration in
+            TransportDock(viewModel: viewModel, onSkip: holdScenesIfReading) { choosingDuration in
                 timerSheetChoosesDuration = choosingDuration
                 timerDetent = .medium
                 viewModel.showTimer = true
@@ -388,7 +399,9 @@ struct PlayerView: View {
     }
 
     private func undoHide(_ undo: HiddenSceneUndo) {
-        BuiltInSceneStore.unhide(undo.preset.id)
+        withAnimation(reduceMotion ? HushMotion.quick : HushMotion.standard) {
+            BuiltInSceneStore.unhide(undo.preset.id)
+        }
         // Hiding the loaded scene dropped it to "Custom Mix"; put it back.
         if undo.wasLoaded, viewModel.currentPreset == nil {
             viewModel.currentPreset = undo.preset
@@ -438,17 +451,13 @@ struct PlayerView: View {
         AccessibilityNotification.Announcement(announcement).post()
     }
 
-    // MARK: - First Run
-
-    /// "Get Started" should land on a playing scene, not an empty mix with a
-    /// disabled transport. Onboarding can't reach the view model, so it
-    /// leaves a one-shot flag that the first PlayerView appearance consumes.
-    private func startFirstSceneAfterOnboardingIfNeeded() {
-        guard let scene = OnboardingHandoff.consumeScene(in: viewModel.resolvedScenes()) else { return }
-        viewModel.loadPreset(scene)
-    }
-
     // MARK: - Scene Anchoring
+
+    /// The dock skips from anywhere. With the mix scrolled away, the grid is
+    /// what must hold still; at the top it's the mix, which does by itself.
+    private func holdScenesIfReading() {
+        if scroll.depth >= 1 { sceneListAnchor.armForSceneSwap() }
+    }
 
     /// The scenes sit under the mix, whose height follows the layer count.
     /// Left alone, loading a scene with more (or fewer) layers slid the
@@ -492,26 +501,34 @@ private struct PlayerHaptics: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .sensoryFeedback(.selection, trigger: viewModel.isPlaying)
-            .sensoryFeedback(.selection, trigger: viewModel.currentPreset?.id)
-            // One tap per add or remove. A whole-mix swap already gets the
-            // scene selection tick; firing this too stacked two haptics.
-            .sensoryFeedback(.impact(weight: .light), trigger: LayerCountChange(viewModel)) { old, new in
-                old.mixGeneration == new.mixGeneration && old.count != new.count
-            }
+            .sensoryFeedback(trigger: PlayerMoment(viewModel)) { $1.feedback(after: $0) }
             .sensoryFeedback(.success, trigger: saveFeedbackCount)
     }
 }
 
-/// Layer count tagged with the mix it belongs to, so the add/remove haptic
-/// can skip whole-mix swaps.
-private struct LayerCountChange: Equatable {
-    let count: Int
-    let mixGeneration: Int
+/// Everything on the player you can feel change. One value and one answer,
+/// so an action that changes several of them is still a single tap.
+nonisolated struct PlayerMoment: Equatable {
+    var isPlaying = false
+    var layerCount = 0
+    var mixGeneration = 0
+    var timerEnd: Date?
 
     @MainActor init(_ viewModel: PlayerViewModel) {
-        count = viewModel.activeSources.count
+        isPlaying = viewModel.isPlaying
+        layerCount = viewModel.activeSources.count
         mixGeneration = viewModel.mixGeneration
+        timerEnd = viewModel.timerState.endDate
+    }
+
+    init() {}
+
+    func feedback(after old: PlayerMoment) -> SensoryFeedback? {
+        // Whatever starts a timer has its own tap, also when that starts a
+        // paused mix.
+        if timerEnd != nil, timerEnd != old.timerEnd { return nil }
+        if mixGeneration != old.mixGeneration || isPlaying != old.isPlaying { return .selection }
+        return layerCount != old.layerCount ? .impact(weight: .light) : nil
     }
 }
 

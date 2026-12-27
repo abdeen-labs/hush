@@ -28,6 +28,8 @@ struct ContentView: View {
     /// Same one-shot treatment for auto-resume: a re-fired onAppear must not
     /// overwrite a session the user has since paused or changed.
     @State private var autoResumeAttempted = false
+    /// Onboarding's sea on its way to the player, which carries on from it.
+    @State private var opening: SeascapeOpening?
 
     init(viewModel: PlayerViewModel, storageFailureMessage: String? = nil) {
         self.viewModel = viewModel
@@ -37,9 +39,10 @@ struct ContentView: View {
     var body: some View {
         Group {
             if hasCompletedOnboarding {
-                PlayerView(viewModel: viewModel)
+                PlayerView(viewModel: viewModel, opening: opening)
             } else {
-                OnboardingView {
+                OnboardingView(onStart: startOnboardingScene) { sea in
+                    opening = sea
                     hasCompletedOnboarding = true
                 }
             }
@@ -77,6 +80,13 @@ struct ContentView: View {
         .onChange(of: appearanceRaw) { _, _ in
             applyAppearance(appearance)
         }
+    }
+
+    /// Start Listening answers with sound, not with an empty mix. Before the
+    /// player shows, so it never shows one either.
+    private func startOnboardingScene() {
+        guard let scene = OnboardingHandoff.consumeScene(in: viewModel.resolvedScenes()) else { return }
+        viewModel.loadPreset(scene)
     }
 
     /// Propagate the user's appearance choice to every window in the active

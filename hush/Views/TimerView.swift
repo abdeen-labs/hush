@@ -46,8 +46,10 @@ struct TimerView: View {
                         .frame(maxWidth: .infinity, minHeight: skyHeight / 2, alignment: .leading)
                     if isCountingDown {
                         runningControls
+                            .transition(.hushSwap)
                     } else {
                         durationPicker(palette)
+                            .transition(.hushSwap)
                     }
                 }
                 .padding(.horizontal, 24)
@@ -66,8 +68,9 @@ struct TimerView: View {
             }
         }
         .tint(HushPalette.accentSoft)
-        .sensoryFeedback(trigger: viewModel.timerState.isRunning) { _, isRunning in
-            isRunning ? .start : .stop
+        // The end date, not `isRunning`: replacing a running timer is a start.
+        .sensoryFeedback(trigger: viewModel.timerState.endDate) { _, end in
+            end == nil ? .stop : .start
         }
     }
 
@@ -82,7 +85,10 @@ struct TimerView: View {
         state.horizon = 0.75
         state.moonRadius = 0.14
         return SeascapeView(state: state, isAnimating: viewModel.isPlaying)
-            .animation(reduceMotion ? nil : .smooth(duration: 0.8), value: state)
+            // Not while the slider moves it: then the moon is under your
+            // finger. Nor for each second of a countdown, see `MixSeascape`.
+            .animation(reduceMotion ? nil : HushMotion.tide, value: isCountingDown)
+            .animation(reduceMotion ? nil : HushMotion.tide, value: viewModel.timerState.endDate)
             .overlay(alignment: .bottom) {
                 LinearGradient(
                     colors: [palette.waves[3].color.opacity(0), palette.waves[3].color],
@@ -96,17 +102,21 @@ struct TimerView: View {
 
     private var time: some View {
         VStack(alignment: .leading, spacing: 0) {
+            // A length you're choosing follows the slider as plain text: rolling
+            // digits blur until you stop.
             Text(isCountingDown ? viewModel.timerState.displayTime : "\(customMinutes) min")
                 .font(.system(size: timeSize, weight: .medium, design: .serif))
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
-                .contentTransition(reduceMotion ? .identity : .numericText(countsDown: isCountingDown))
-                .animation(reduceMotion ? nil : HushMotion.quick, value: customMinutes)
+                .contentTransition(isCountingDown && !reduceMotion ? .numericText(countsDown: true) : .identity)
+                .animation(reduceMotion ? nil : HushMotion.standard, value: viewModel.timerState.displayTime)
             Text(caption)
                 .font(.subheadline.weight(.medium))
                 .fixedSize(horizontal: false, vertical: true)
         }
+        .id(isCountingDown)
+        .transition(.hushSwap)
         .foregroundStyle(HushPalette.textPrimary)
         // The moon keeps the trailing side.
         .padding(.trailing, 84)
@@ -131,7 +141,7 @@ struct TimerView: View {
         VStack(spacing: 16) {
             chimeToggle
             Button {
-                viewModel.stopTimer()
+                withAnimation(HushMotion.standard) { viewModel.stopTimer() }
             } label: {
                 Text("Cancel Timer")
                     .font(.headline)
@@ -201,8 +211,10 @@ struct TimerView: View {
 
     /// Start (or replace) the timer and show its countdown.
     private func start(_ duration: TimeInterval) {
-        viewModel.startTimer(duration: duration)
-        choosingDuration = false
+        withAnimation(HushMotion.standard) {
+            viewModel.startTimer(duration: duration)
+            choosingDuration = false
+        }
     }
 }
 #endif

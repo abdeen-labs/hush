@@ -87,6 +87,7 @@ struct MacDockIconButtonStyle: ButtonStyle {
             .opacity(configuration.isPressed ? 0.6 : 1)
             .onHover { isHovering = $0 }
             .animation(HushMotion.quick, value: isHovering)
+            .animation(HushMotion.quick, value: configuration.isPressed)
     }
 }
 
@@ -105,6 +106,8 @@ struct MacDockCapsule<Content: View>: View {
     let isOn: Bool
     @ViewBuilder let content: Content
 
+    @State private var isHovering = false
+
     var body: some View {
         content
             .font(.subheadline.weight(.semibold))
@@ -113,9 +116,12 @@ struct MacDockCapsule<Content: View>: View {
             .frame(minWidth: 68)
             .padding(.horizontal, 10)
             .frame(height: 40)
-            .background(HushPalette.textPrimary.opacity(isOn ? 0.16 : 0), in: Capsule())
+            .background(HushPalette.textPrimary.opacity(isOn ? 0.16 : (isHovering ? 0.1 : 0)), in: Capsule())
             .overlay(Capsule().strokeBorder(HushPalette.textPrimary.opacity(isOn ? 0.35 : 0), lineWidth: 1))
+            .animation(HushMotion.quick, value: isOn)
+            .animation(HushMotion.quick, value: isHovering)
             .contentShape(Capsule())
+            .onHover { isHovering = $0 }
     }
 }
 

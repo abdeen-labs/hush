@@ -105,6 +105,8 @@ struct MacStage: View {
                     moonRadius: moonRadius,
                     isVisible: isVisible
                 )
+                // The rows' animation, so the waterline moves with them.
+                .animation(reduceMotion ? nil : HushMotion.slow, value: player.activeSources.count)
                 .transaction(value: full) { $0.disablesAnimations = true }
                 // A new sea each time the window goes or comes back: one
                 // hidden halfway through a change would never finish it.
@@ -117,7 +119,9 @@ struct MacStage: View {
             }
             // The corner of the sky is the one place no mix ever reaches.
             .overlay(alignment: .topTrailing) {
-                noticeBar.padding(.trailing, 14)
+                ZStack { noticeBar }
+                    .animation(HushMotion.standard, value: model.notice?.id)
+                    .padding(.trailing, 14)
             }
             .overlay(alignment: .top) { banner }
         }
@@ -133,7 +137,7 @@ struct MacStage: View {
                 .lineLimit(2)
                 .minimumScaleFactor(0.6)
                 .id(player.currentTitle)
-                .transition(.opacity)
+                .transition(.hushSwap)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityHeading(.h1)
 
@@ -192,6 +196,7 @@ struct MacStage: View {
             }
         }
         .id(player.mixGeneration)
+        .transition(.hushSwap)
     }
 
     private func addRow(height: CGFloat) -> some View {

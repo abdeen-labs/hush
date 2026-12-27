@@ -165,11 +165,33 @@ enum HushRadius {
 /// they start moving on the first frame, so a tap reads as answered
 /// instead of lagging behind a slow ramp-up. Use `Animation.linear` only
 /// for continuous progress (e.g. timer ring), never for discrete changes.
+///
+/// `sea` and `tide` are the water's own pace: `sea` for the backdrop's moon
+/// and weather, and for anything drawn in its colors; `tide` for the smaller
+/// seas in sheets and cards.
 enum HushMotion {
     static let quick = Animation.easeOut(duration: 0.12)
     static let standard = Animation.snappy(duration: 0.28)
     static let sceneSwap = Animation.snappy(duration: 0.32)
     static let slow = Animation.smooth(duration: 0.4)
+    static let sea = Animation.smooth(duration: 1.6)
+    static let tide = Animation.smooth(duration: 0.8)
+
+    /// The backdrop's pace, cut short when motion should be.
+    static func sea(reduceMotion: Bool) -> Animation {
+        reduceMotion ? .easeInOut(duration: 0.3) : sea
+    }
+}
+
+extension AnyTransition {
+    /// One thing taking another's place: the old one is gone before the new
+    /// one shows, so two names never read through each other.
+    static var hushSwap: AnyTransition {
+        .asymmetric(
+            insertion: .opacity.animation(.easeOut(duration: 0.22).delay(0.09)),
+            removal: .opacity.animation(.easeOut(duration: 0.09))
+        )
+    }
 }
 
 /// Single, flat backdrop. No dot grid, no radial glow, no mask gradient —
@@ -328,9 +350,11 @@ struct HushRowButtonStyle: ButtonStyle {
 
 /// Press feedback for primary action buttons (Play, Get Started).
 struct HushPrimaryButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.975 : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.975 : 1)
             .brightness(configuration.isPressed ? -0.08 : 0)
             .animation(HushMotion.quick, value: configuration.isPressed)
     }

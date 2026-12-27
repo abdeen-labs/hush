@@ -1,9 +1,8 @@
 import Foundation
 
-/// One-shot handoff from onboarding to the player. ContentView only flips
-/// `hasCompletedOnboarding`, and the view model lives there, so the last
-/// onboarding button raises a request and the player's first appearance
-/// consumes it to load and play a scene.
+/// One-shot handoff from onboarding to the player. The view model lives in
+/// ContentView, so the last onboarding button raises a request, and
+/// ContentView consumes it to load and play a scene.
 enum OnboardingHandoff {
     private enum Request {
         case firstScene

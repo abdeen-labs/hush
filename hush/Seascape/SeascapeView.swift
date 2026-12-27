@@ -11,6 +11,8 @@ struct SeascapeView: View {
     /// Where a still seascape stops the clock. Give each scene card its own,
     /// so two cards with the same mood don't share the same waves.
     var phase: Double = 0
+    /// Someone else's clock, to carry on from the wave they stopped at.
+    var sharedClock: SeascapeClock?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
@@ -32,7 +34,7 @@ struct SeascapeView: View {
 
     var body: some View {
         TimelineView(.animation(minimumInterval: frameInterval, paused: !isMoving)) { timeline in
-            SeascapeSurface(state: state, time: phase + clock.advance(to: timeline.date, moving: isMoving))
+            SeascapeSurface(state: state, time: phase + (sharedClock ?? clock).advance(to: timeline.date, moving: isMoving))
         }
         .accessibilityHidden(true)
         .allowsHitTesting(false)
@@ -56,13 +58,37 @@ final class SeascapeClock {
     }
 }
 
+/// Animates only where the moon and horizon sit, with whatever animation the
+/// layout around the sea is using.
+struct SeascapeComposing<Sea: View>: View, Animatable {
+    var composition: SeascapeComposition
+    @ViewBuilder let sea: (SeascapeComposition) -> Sea
+
+    var animatableData: AnimatablePair<Double, AnimatablePair<Double, Double>> {
+        get { AnimatablePair(composition.moonX, AnimatablePair(composition.horizon, composition.moonRadius)) }
+        set {
+            composition.moonX = newValue.first
+            composition.horizon = newValue.second.first
+            composition.moonRadius = newValue.second.second
+        }
+    }
+
+    var body: some View { sea(composition) }
+}
+
 private struct SeascapeSurface: View, Animatable {
     var state: SeascapeState
     let time: Double
 
     var animatableData: SeascapeVector {
         get { state.vector }
-        set { state.vector = newValue }
+        set {
+            // The composition has its own animation, or none: see
+            // `SeascapeComposing`.
+            let composition = state.composition
+            state.vector = newValue
+            state.composition = composition
+        }
     }
 
     var body: some View {

@@ -55,6 +55,7 @@ extension View {
             transaction.animation = nil
             transaction.disablesAnimations = true
         }
+        .environment(\.isWindowInSight, isVisible)
     }
 }
 #endif

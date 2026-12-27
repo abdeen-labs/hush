@@ -35,7 +35,8 @@ struct MacLayerRow: View {
             level: level,
             tint: missing == nil ? tint : HushPalette.danger,
             height: height,
-            trailingInset: trailingInset
+            trailingInset: trailingInset,
+            motion: source.effectiveMotion
         )
         .focusable(interactions: .edit)
         .focused($isFocused)
@@ -64,6 +65,10 @@ struct MacLayerRow: View {
 
     private var trailingInset: CGFloat {
         missing == nil ? 72 : 112
+    }
+
+    private var showsControls: Bool {
+        isHovering || (isFocused && showsFocusRing) || showsSettings
     }
 
     private var controls: some View {
@@ -99,7 +104,8 @@ struct MacLayerRow: View {
         }
         .buttonStyle(HushPressButtonStyle())
         .foregroundStyle(HushPalette.textPrimary)
-        .opacity(isHovering || (isFocused && showsFocusRing) || showsSettings ? 1 : 0.6)
+        .opacity(showsControls ? 1 : 0.6)
+        .animation(HushMotion.quick, value: showsControls)
         .padding(.trailing, 8)
     }
 
@@ -191,6 +197,8 @@ struct MacChoiceChip: View {
     let isSelected: Bool
     let action: () -> Void
 
+    @State private var isHovering = false
+
     var body: some View {
         Button(action: action) {
             Text(text)
@@ -202,9 +210,13 @@ struct MacChoiceChip: View {
                 .frame(height: 30)
                 .background(isSelected ? AnyShapeStyle(HushPalette.chipActive) : AnyShapeStyle(.primary.opacity(0.07)), in: shape)
                 .overlay(shape.strokeBorder(isSelected ? HushPalette.accentSoft : .clear, lineWidth: 1))
+                .overlay(shape.fill(HushPalette.textPrimary.opacity(isHovering && !isSelected ? 0.06 : 0)))
+                .animation(HushMotion.quick, value: isHovering)
+                .animation(HushMotion.quick, value: isSelected)
                 .contentShape(shape)
         }
         .buttonStyle(HushPressButtonStyle())
+        .onHover { isHovering = $0 }
         .foregroundStyle(HushPalette.textPrimary)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }

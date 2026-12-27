@@ -19,17 +19,25 @@ struct LevelFader: View {
     var value: (shown: String, spoken: String)?
     /// How far one VoiceOver adjustment moves it.
     var step: Float = 0.05
+    /// How the layer moves, when it does: a small mark by the level.
+    var motion: LayerMotion = .still
     /// Called when a drag ends.
     var onCommit: () -> Void = {}
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.isWindowInSight) private var isWindowInSight
     @ScaledMetric(relativeTo: .subheadline) private var iconWidth: CGFloat = 24
     @State private var width: CGFloat = 0
     @State private var dragStart: Float?
 
     private var isDragging: Bool { dragStart != nil }
     private var percent: Int { Int((level * 100).rounded()) }
+
+    private var spokenValue: String {
+        let level = value?.spoken ?? "\(percent) percent"
+        return motion == .still ? level : "\(level), \(motion.label)"
+    }
 
     var body: some View {
         // A named value ("0.5 s") gets its own line at accessibility sizes,
@@ -50,6 +58,11 @@ struct LevelFader: View {
             if !isStacked {
                 Spacer(minLength: 8)
             }
+            if motion != .still {
+                MotionMark(motion: motion)
+                    .opacity(0.75)
+                    .transition(.opacity)
+            }
             Text(value?.shown ?? "\(percent)%")
                 .font(.footnote.weight(.semibold))
                 .monospacedDigit()
@@ -60,7 +73,8 @@ struct LevelFader: View {
         .padding(.trailing, trailingInset > 0 ? trailingInset : 16)
         .padding(.vertical, 6)
         .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
-        .background(alignment: .leading) { fill }
+        .animation(reduceMotion ? nil : HushMotion.standard, value: motion)
+        .background { fill }
         .clipShape(shape)
         .hushGlass(in: shape)
         .contentShape(shape)
@@ -68,11 +82,15 @@ struct LevelFader: View {
         .animation(reduceMotion ? nil : HushMotion.quick, value: isDragging)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .modifier(FaderDrag(onChanged: dragged, onEnded: ended))
-        .sensoryFeedback(.selection, trigger: Int(level * 10))
-        .sensoryFeedback(.impact(weight: .light), trigger: level == 0 || level == 1) { _, atEnd in atEnd }
+        .sensoryFeedback(trigger: Detent(level)) { old, new in
+            // Only under the finger: a level that arrives with a scene or an
+            // Undo isn't something you felt.
+            guard isDragging else { return nil }
+            return new.isEnd ? .impact(weight: .light) : (old.isEnd ? nil : .selection)
+        }
         .accessibilityRepresentation {
             Slider(value: $level, in: 0...1, step: step) { Text(title) }
-                .accessibilityValue(value?.spoken ?? "\(percent) percent")
+                .accessibilityValue(spokenValue)
         }
     }
 
@@ -80,19 +98,25 @@ struct LevelFader: View {
         RoundedRectangle(cornerRadius: min(height / 2, 26), style: .continuous)
     }
 
+    /// Drawn from the level itself, never from a measured width: that comes a
+    /// frame late, and a new or resized row would fill up from empty.
     private var fill: some View {
-        Rectangle()
-            .fill(tint.opacity(isDragging ? 0.72 : 0.5))
-            .overlay(alignment: .trailing) {
-                // The waterline: full height, so where it passes behind the
-                // name it reads as an edge and not as part of a letter.
-                Rectangle()
-                    .fill(HushPalette.textPrimary.opacity(isDragging ? 0.9 : 0.28))
-                    .frame(width: isDragging ? 2.5 : 1)
-                    .opacity(level > 0.01 && level < 0.995 ? 1 : 0)
-            }
-            .frame(width: max(0, width * CGFloat(level)))
-            .accessibilityHidden(true)
+        ZStack {
+            Rectangle()
+                .fill(tint)
+                .animation(HushMotion.sea(reduceMotion: reduceMotion), value: tint)
+                // A new fill each time a Mac window goes or comes back: one
+                // hidden halfway through a color would never finish it.
+                .id(isWindowInSight)
+                .opacity(isDragging ? 0.72 : 0.5)
+                .clipShape(LevelShape(level: CGFloat(level)))
+            // The waterline: full height, so where it passes behind the
+            // name it reads as an edge and not as part of a letter.
+            LevelShape(level: CGFloat(level), line: isDragging ? 2.5 : 1)
+                .fill(HushPalette.textPrimary.opacity(isDragging ? 0.9 : 0.28))
+                .opacity(level > 0.01 && level < 0.995 ? 1 : 0)
+        }
+        .accessibilityHidden(true)
     }
 
     private func dragged(_ translation: CGFloat) {
@@ -111,6 +135,69 @@ struct LevelFader: View {
     nonisolated static func level(from start: Float, translation: CGFloat, width: CGFloat) -> Float {
         guard width > 0 else { return start }
         return min(1, max(0, start + Float(translation / width)))
+    }
+}
+
+extension LevelFader {
+    /// Where a level sits for the fingertip: a tick per tenth, a tap at
+    /// either end.
+    nonisolated struct Detent: Equatable {
+        let step: Int
+        let isEnd: Bool
+
+        init(_ level: Float) {
+            step = Int(level * 10)
+            isEnd = level <= 0 || level >= 1
+        }
+    }
+}
+
+extension EnvironmentValues {
+    /// Off while the Mac window around a view can't be seen.
+    @Entry var isWindowInSight = true
+}
+
+/// A sound on its path: along a line for Sway, around a ring for Orbit. It
+/// stands still, so a mix that moves costs no more to draw than one that
+/// doesn't.
+private struct MotionMark: View {
+    let motion: LayerMotion
+    @ScaledMetric(relativeTo: .footnote) private var size: CGFloat = 13
+
+    var body: some View {
+        ZStack {
+            if motion == .orbit {
+                Circle().strokeBorder(lineWidth: size * 0.1).padding(size * 0.08)
+            } else {
+                Capsule().frame(height: size * 0.1)
+            }
+            Circle()
+                .frame(width: size * 0.4, height: size * 0.4)
+                .offset(x: size * 0.28, y: motion == .orbit ? -size * 0.28 : 0)
+        }
+        .frame(width: size, height: size)
+        .id(motion)
+        .transition(.opacity)
+    }
+}
+
+/// The part of a fader up to its level or, with `line`, only its edge.
+private struct LevelShape: Shape {
+    var level: CGFloat
+    var line: CGFloat?
+
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(level, line ?? 0) }
+        set {
+            level = newValue.first
+            if line != nil { line = newValue.second }
+        }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let edge = rect.width * level
+        let start = line.map { max(0, edge - $0) } ?? 0
+        return Path(CGRect(x: rect.minX + start, y: rect.minY, width: edge - start, height: rect.height))
     }
 }
 

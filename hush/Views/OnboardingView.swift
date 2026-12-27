@@ -38,7 +38,10 @@ enum OnboardingTaste: String, CaseIterable, Identifiable {
 /// First run: the moon comes up over the sea, and touching a sound changes
 /// the weather. Silent until the button.
 struct OnboardingView: View {
-    let onComplete: () -> Void
+    /// Runs on the tap, while the words are still fading.
+    let onStart: () -> Void
+    /// The words are gone. Takes the sea as it stands.
+    let onComplete: (SeascapeOpening) -> Void
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -51,6 +54,8 @@ struct OnboardingView: View {
     @State private var taste: OnboardingTaste?
     @State private var hasRisen = false
     @State private var isRevealed = false
+    @State private var isLeaving = false
+    @State private var clock = SeascapeClock()
 
     private var isCovered: Bool { launch?.isOverlayPresented ?? false }
 
@@ -74,15 +79,18 @@ struct OnboardingView: View {
             // Scrolls only when it has to: at accessibility text sizes on
             // small phones the content outgrows the screen, and the button
             // must stay reachable.
+            let sea = seascape(in: proxy)
             ScrollView {
-                content
+                content(over: sea)
                     .frame(minHeight: proxy.size.height, alignment: .bottom)
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollIndicators(.hidden)
+            .opacity(isLeaving ? 0 : 1)
+            .allowsHitTesting(!isLeaving)
             .background {
-                SeascapeView(state: seascape(in: proxy), isAnimating: !isCovered)
-                    .animation(reduceMotion ? .easeInOut(duration: 0.4) : .smooth(duration: 1.6), value: taste)
+                SeascapeView(state: sea, isAnimating: !isCovered, sharedClock: clock)
+                    .animation(HushMotion.sea(reduceMotion: reduceMotion), value: taste)
                     .ignoresSafeArea()
             }
         }
@@ -103,7 +111,7 @@ struct OnboardingView: View {
         .sensoryFeedback(.selection, trigger: taste)
     }
 
-    private var content: some View {
+    private func content(over sea: SeascapeState) -> some View {
         VStack(spacing: 0) {
             // In the sky, the one part of the picture that stays plain in
             // every mood.
@@ -121,7 +129,7 @@ struct OnboardingView: View {
                 .frame(maxWidth: 440)
                 .padding(.bottom, 36)
 
-            Button(action: start) {
+            Button { start(over: sea) } label: {
                 Text("Start Listening")
                     .font(.headline)
                     .multilineTextAlignment(.center)
@@ -200,13 +208,17 @@ struct OnboardingView: View {
         isSelected ? HushPalette.background : HushPalette.textPrimary
     }
 
-    private func start() {
+    private func start(over sea: SeascapeState) {
         if let taste {
             OnboardingHandoff.requestStart(sceneID: taste.sceneID)
         } else {
             OnboardingHandoff.requestStartFirstScene()
         }
-        onComplete()
+        onStart()
+        // Only the words leave. The sea is the player's from here.
+        withAnimation(.easeOut(duration: 0.25)) { isLeaving = true } completion: {
+            onComplete(SeascapeOpening(state: sea, clock: clock))
+        }
     }
 }
 

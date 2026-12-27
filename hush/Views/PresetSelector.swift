@@ -578,12 +578,9 @@ struct PresetSelector: View {
     private func performAction(_ target: DeleteTarget) {
         switch target.kind {
         case .hideBuiltIn:
-            if isManaging {
-                // Animated so the row visibly moves into the Hidden group.
-                withAnimation(manageMotion) { hideBuiltIn(target.preset) }
-            } else {
-                hideBuiltIn(target.preset)
-            }
+            // Animated so a row visibly moves into the Hidden group, and the
+            // posters after a hidden one close the gap.
+            withAnimation(manageMotion) { hideBuiltIn(target.preset) }
             onHide(target.preset)
             onDelete(target.preset)
         case .revertEditedBuiltIn, .deleteSaved:

@@ -157,7 +157,8 @@ extension PlayerViewModel {
             start: end.addingTimeInterval(-duration),
             end: end,
             isPlaying: isPlaying,
-            altitude: SeascapeState.altitude(isPlaying: isPlaying, timerRemaining: remaining)
+            // An even descent: the sketch's moon goes under at exactly -1.
+            altitude: isPlaying ? remaining * 2 - 1 : 0
         )
     }
 }

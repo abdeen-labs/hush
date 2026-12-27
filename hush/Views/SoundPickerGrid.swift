@@ -92,7 +92,6 @@ struct SoundPickerGrid: View {
             .sensoryFeedback(.impact(weight: .light), trigger: preview.previewingID) { _, new in
                 new != nil
             }
-            .sensoryFeedback(.selection, trigger: activeSources.count)
             .sensoryFeedback(.warning, trigger: fullNudges)
             .navigationTitle("Sounds")
             .navigationBarTitleDisplayMode(.inline)
@@ -581,7 +580,7 @@ private struct MixTray: View {
         .clipShape(shape)
         .overlay(shape.strokeBorder(HushPalette.outlineStrong, lineWidth: 1))
         .shadow(color: .black.opacity(0.22), radius: 14, y: 6)
-        .animation(reduceMotion ? .easeInOut(duration: 0.2) : .smooth(duration: 0.7), value: sources)
+        .animation(reduceMotion ? .easeInOut(duration: 0.2) : HushMotion.tide, value: sources)
         .keyframeAnimator(initialValue: 0.0, trigger: nudges) { [reduceMotion] content, offset in
             content.offset(x: reduceMotion ? 0 : offset)
         } keyframes: { _ in

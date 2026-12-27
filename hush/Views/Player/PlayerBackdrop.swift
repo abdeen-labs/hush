@@ -29,6 +29,7 @@ struct PlayerBackdrop: View {
     /// Dimmed even at rest, for text too large to sit on one wave.
     let isAlwaysDimmed: Bool
     let isVisible: Bool
+    var opening: SeascapeOpening?
 
     private var dim: Double {
         isAlwaysDimmed ? 0.58 : 0.55 * scroll.depth
@@ -40,7 +41,8 @@ struct PlayerBackdrop: View {
             moonX: composition.moonX,
             horizon: composition.horizon,
             moonRadius: composition.moonRadius,
-            isVisible: isVisible
+            isVisible: isVisible,
+            opening: opening
         )
         .overlay(HushPalette.background.opacity(dim))
         .ignoresSafeArea()
@@ -58,6 +60,7 @@ struct PlayerTopFade: View {
     var isAlwaysOn = false
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let sky = viewModel.palette(for: colorScheme).skyTop.color
@@ -69,6 +72,7 @@ struct PlayerTopFade: View {
             ],
             startPoint: .top, endPoint: .bottom
         )
+        .animation(HushMotion.sea(reduceMotion: reduceMotion), value: sky)
         // Always on, it must stop short of the countdown at the pane's top.
         .frame(height: isAlwaysOn ? (topInset > 0 ? topInset + 6 : 0) : topInset + 22)
         .opacity(isAlwaysOn ? 1 : scroll.depth)

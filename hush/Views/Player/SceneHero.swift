@@ -38,6 +38,8 @@ struct SceneHero: View {
             SceneTitle(text: viewModel.currentTitle, isFitted: isTitleOnWave, scale: composition.titleScale)
                 .foregroundStyle(titleColor)
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: titleColor)
+                .id(viewModel.currentTitle)
+                .transition(.hushSwap)
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: composition.titleHeight)
                 .frame(height: isTitleOnWave ? composition.titleHeight : nil)
@@ -89,7 +91,6 @@ private struct SceneTitle: View {
             }
         }
         .multilineTextAlignment(.center)
-        .contentTransition(.opacity)
     }
 
     private func line(_ size: CGFloat) -> some View {
