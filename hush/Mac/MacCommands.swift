@@ -27,7 +27,7 @@ struct MacCommands: Commands {
                 .keyboardShortcut("0")
         }
         CommandGroup(replacing: .help) {
-            Link("Hush on GitHub", destination: URL(string: "https://github.com/Cuzeth/hush")!)
+            Link("Hush on GitHub", destination: URL(string: "https://github.com/abdeen-labs/hush")!)
             Link("Privacy Policy", destination: URL(string: "https://abdeen.dev/hush/privacy")!)
         }
     }

@@ -1,6 +1,7 @@
 import AVFoundation
 import Foundation
 import SwiftData
+import SwiftUI
 import Testing
 @testable import hush
 
@@ -934,6 +935,37 @@ struct SoundAssetTests {
     }
 }
 
+@MainActor
+struct SoundIconTests {
+
+    @Test func everySoundHasARealSymbol() {
+        let names = SoundAssetRegistry.all.map(\.icon)
+            + SoundCategory.allCases.map(\.icon)
+            + SoundType.allCases.map(\.icon)
+        for name in Set(names) {
+            #if os(macOS)
+            let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)
+            #else
+            let image = UIImage(systemName: name)
+            #endif
+            #expect(image != nil, "\(name) isn't a symbol")
+        }
+    }
+
+    @Test func iconsOnlyNameRecordingsThatExist() {
+        let ids = Set(SoundAssetRegistry.all.map(\.id))
+        #expect(Set(SoundAssetIcons.symbols.keys).isSubset(of: ids))
+    }
+
+    @Test func aPickedSymbolWins() {
+        let asset = SoundAsset(id: "moodist.places.cafe", displayName: "Mine", category: .places,
+                               fileName: "mine", fileExtension: "m4a", subdirectory: "",
+                               license: .userImported, crossfadeStyle: .stochastic, isMono: false,
+                               iconOverride: "star")
+        #expect(asset.icon == "star")
+    }
+}
+
 struct SoundCategoryTests {
 
     @Test func allCategoriesHaveIcons() {
@@ -1029,8 +1061,13 @@ struct SoundSourceTests {
         #expect(source.displayName == "Heavy Rain")
     }
 
-    @Test func displayIconUsesAssetCategoryIcon() {
-        let source = SoundSource(type: .sampleAsset, volume: 0.5, assetID: "moodist.rain.heavy")
+    @Test func displayIconIsTheRecordingsOwn() {
+        let source = SoundSource(type: .sampleAsset, volume: 0.5, assetID: "moodist.places.cafe")
+        #expect(source.displayIcon == "cup.and.saucer")
+    }
+
+    @Test func displayIconFallsBackToTheCategory() {
+        let source = SoundSource(type: .sampleAsset, volume: 0.5, assetID: "sample.rain.calming")
         #expect(source.displayIcon == SoundCategory.rain.icon)
     }
 

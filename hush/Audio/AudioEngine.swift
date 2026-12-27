@@ -1820,7 +1820,7 @@ final class AudioEngine: @unchecked Sendable {
     private func updateNowPlaying() {
         var info = [String: Any]()
         info[MPMediaItemPropertyTitle] = currentPresetName
-        info[MPMediaItemPropertyArtist] = "Hush \u{2014} Focus Sounds"
+        info[MPMediaItemPropertyArtist] = "Hush: Ambient Focus Sounds"
         info[MPNowPlayingInfoPropertyIsLiveStream] = true
         info[MPNowPlayingInfoPropertyPlaybackRate] = 1.0
         if let artwork = renderNowPlayingArtwork() {

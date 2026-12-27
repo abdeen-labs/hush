@@ -223,6 +223,8 @@ struct PlayerView: View {
             // A reference write, not @State: this runs every scroll frame.
             sceneListAnchor.geometry = geometry
         }
+        // Come back from the split at the top, as the sea expects.
+        .onDisappear { scrollPosition = ScrollPosition(edge: .top) }
         .modifier(MixPaneChrome(scroll: scroll) { bottomBar } banner: { warningBanner })
     }
 
@@ -341,7 +343,7 @@ struct PlayerView: View {
         // A home indicator already holds the dock off the edge.
         .padding(.bottom, paneGeometry.safeArea.bottom > 0 ? 0 : 8)
         .frame(maxWidth: .infinity)
-        .background { DockShade(viewModel: viewModel) }
+        .background { DockShade(viewModel: viewModel, meltsTrailing: paneLayout != .singleColumn) }
         .animation(reduceMotion ? nil : HushMotion.standard, value: undoToastID)
     }
 
@@ -490,6 +492,9 @@ private struct MixPaneChrome<Bottom: View, Banner: View>: ViewModifier {
             } action: { _, offset in
                 scroll.update(offset: offset)
             }
+            // Folding or resizing swaps in a new scroll view at the top. It
+            // doesn't report where it starts, so the old depth would stay.
+            .onAppear { scroll.update(offset: 0) }
             .safeAreaInset(edge: .bottom, spacing: 0) { bottom }
             .safeAreaInset(edge: .top, spacing: 0) { banner }
     }

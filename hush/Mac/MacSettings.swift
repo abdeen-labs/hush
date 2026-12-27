@@ -325,7 +325,7 @@ struct MacAboutSettings: View {
             }
             HStack {
                 Button("Credits and Licenses\u{2026}") { showsCredits = true }
-                Link("Source Code", destination: URL(string: "https://github.com/Cuzeth/hush")!)
+                Link("Source Code", destination: URL(string: "https://github.com/abdeen-labs/hush")!)
                     .buttonStyle(.bordered)
             }
         }

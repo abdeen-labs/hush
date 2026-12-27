@@ -139,12 +139,12 @@ enum SoundType: String, Codable, CaseIterable, Identifiable {
         case .glassPad: return "circle.hexagonpath"
         case .deepHum: return "dot.radiowaves.right"
         case .rain: return "cloud.rain"
-        case .ocean: return "tropicalstorm"
+        case .ocean: return "water.waves"
         case .thunder: return "cloud.bolt"
         case .fire: return "flame"
         case .birdsong: return "bird"
         case .wind: return "wind"
-        case .stream: return "drop.triangle"
+        case .stream: return "drop"
         case .sampleAsset: return "music.note"
         }
     }

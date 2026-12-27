@@ -37,7 +37,7 @@ Audio-thread code is `nonisolated` and must not allocate, lock or retain. Render
 
 - `SoundType`: generated types, legacy sample types, and `sampleAsset` for registry sounds. `brainSounds` and `liveSounds` are the picker's two generated sections.
 - `SoundSource`: one layer (type, volume, tone/beat/masking/character settings, motion, optional asset ID). New fields must be optional, so saved scenes keep decoding, and must be added to `SceneLink` to travel in shared links.
-- `SoundAssetRegistry`: bundled recordings. `UserSoundLibrary`: imported ones, IDs prefixed `user.`.
+- `SoundAssetRegistry`: bundled recordings, with their symbols in `SoundAssetIcons`. `UserSoundLibrary`: imported ones, IDs prefixed `user.`.
 - `Preset`: built-in scenes and saved ones (SwiftData `SavedPreset`). Built-ins can be renamed, hidden, reordered and overridden by an edited copy with the same stable ID.
 
 ### App Layer

@@ -67,7 +67,7 @@ struct SoundSource: Identifiable, Codable, Hashable {
         resolvedAsset?.displayName ?? type.rawValue
     }
 
-    /// Icon: uses asset category icon for asset-based sounds
+    /// Icon: the recording's own for asset-based sounds
     var displayIcon: String {
         resolvedAsset?.icon ?? type.icon
     }

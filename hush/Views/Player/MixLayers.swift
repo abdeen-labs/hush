@@ -9,7 +9,7 @@ struct MixLayers: View {
 
     var body: some View {
         if viewModel.activeSources.isEmpty {
-            Text("Pick a scene below, or add a sound.")
+            Text("Pick a scene, or add a sound.")
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(HushPalette.textPrimary)
                 .multilineTextAlignment(.center)

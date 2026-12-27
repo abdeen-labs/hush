@@ -4,6 +4,9 @@ import SwiftUI
 /// Deep water under the dock, so what scrolls behind it goes quiet.
 struct DockShade: View {
     let viewModel: PlayerViewModel
+    /// In the split, the shade melts away past the pane instead of ending in
+    /// an edge beside the scenes.
+    var meltsTrailing = false
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -18,11 +21,25 @@ struct DockShade: View {
             startPoint: .top, endPoint: .bottom
         )
         .animation(HushMotion.sea(reduceMotion: reduceMotion), value: water)
+        .mask {
+            HStack(spacing: 0) {
+                Color.black
+                if meltsTrailing {
+                    LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                        .frame(width: Self.melt)
+                }
+            }
+        }
         .padding(.top, -28)
-        .ignoresSafeArea(edges: .bottom)
+        .padding(.trailing, meltsTrailing ? -Self.melt / 2 : 0)
+        // Sideways too: iPhone Duo keeps its status bar beside the content,
+        // and the shade would end in a visible edge there.
+        .ignoresSafeArea(edges: [.bottom, .horizontal])
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
+
+    private static let melt: CGFloat = 96
 }
 
 /// The floating transport: Play/Pause, the neighboring scenes, the timer.

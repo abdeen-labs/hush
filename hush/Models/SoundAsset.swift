@@ -21,11 +21,11 @@ enum SoundCategory: String, CaseIterable, Identifiable, Codable {
     var icon: String {
         switch self {
         case .rain: return "cloud.rain"
-        case .ocean: return "tropicalstorm"
+        case .ocean: return "water.waves"
         case .thunder: return "cloud.bolt"
         case .fire: return "flame"
         case .wind: return "wind"
-        case .water: return "drop.triangle"
+        case .water: return "drop"
         case .birds: return "bird"
         case .animals: return "pawprint"
         case .places: return "building.2"
@@ -68,8 +68,8 @@ struct SoundAsset: Identifiable, Codable, Hashable {
     let crossfadeStyle: CrossfadeStyle
     let isMono: Bool
 
-    /// Optional override for the per-asset SF Symbol. Only set for user
-    /// imports today; bundled assets fall back to their category icon.
+    /// The symbol someone picked for their own recording. Bundled ones are in
+    /// `SoundAssetIcons`.
     let iconOverride: String?
 
     /// Absolute filesystem path for user-imported assets. When non-nil, the
@@ -109,7 +109,7 @@ struct SoundAsset: Identifiable, Codable, Hashable {
         self.crossfadeOverrideMs = crossfadeOverrideMs
     }
 
-    var icon: String { iconOverride ?? category.icon }
+    var icon: String { iconOverride ?? SoundAssetIcons.symbols[id] ?? category.icon }
 
     var isUserImported: Bool { absolutePath != nil }
 
