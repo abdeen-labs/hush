@@ -49,7 +49,7 @@ struct ImportSoundSheet: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                HushBackdrop()
+                SheetBackdrop()
 
                 ScrollView {
                     VStack(alignment: .leading, spacing: 22) {
@@ -72,7 +72,7 @@ struct ImportSoundSheet: View {
                 }
             }
             .navigationTitle(isEditing ? "Edit Sound" : "Import Sound")
-            .navigationBarTitleDisplayMode(.inline)
+            .hushInlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { cancelAndDismiss() }
@@ -81,13 +81,15 @@ struct ImportSoundSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(isEditing ? "Save" : "Import", action: commit)
                         .fontWeight(.semibold)
-                        .foregroundStyle(canSubmit ? HushPalette.accentSoft : HushPalette.textMuted)
+                        .foregroundStyle(canSubmit ? HushPalette.textPrimary : HushPalette.textMuted)
                         .disabled(!canSubmit || isWorking)
                 }
             }
             .onAppear(perform: hydrateFromMode)
             .onDisappear(perform: stopPreview)
         }
+        // The sheet takes on the place the sound will paint.
+        .environment(\.seascapeMood, category.mood)
         .tint(HushPalette.accentSoft)
     }
 
@@ -95,10 +97,7 @@ struct ImportSoundSheet: View {
 
     @ViewBuilder private var previewSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Preview")
-                .font(.caption.weight(.semibold))
-                .textCase(.uppercase)
-                .foregroundStyle(HushPalette.textSecondary)
+            MoodSectionHeader("Preview")
 
             HStack(spacing: 14) {
                 Button(action: togglePreview) {
@@ -106,13 +105,13 @@ struct ImportSoundSheet: View {
                         .font(.title3)
                         .foregroundStyle(HushPalette.textPrimary)
                         .frame(width: 48, height: 48)
-                        .background(Circle().fill(HushPalette.raisedFill))
+                        .background(MoodPanelFill(), in: Circle())
                 }
                 .buttonStyle(HushPressButtonStyle())
                 .accessibilityLabel(preview.isPlaying ? "Stop preview" : "Play preview")
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(preview.isPlaying ? "Playing" : "Tap to hear a snippet")
+                    Text(preview.isPlaying ? "Playing" : "Hear a snippet")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(HushPalette.textPrimary)
                     if let previewError {
@@ -128,72 +127,46 @@ struct ImportSoundSheet: View {
                 Spacer()
             }
             .padding(14)
-            .hushPanel(radius: HushRadius.md)
+            .moodPanel()
         }
     }
 
     @ViewBuilder private var nameSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Name")
-                .font(.caption.weight(.semibold))
-                .textCase(.uppercase)
-                .foregroundStyle(HushPalette.textSecondary)
+            MoodSectionHeader("Name")
 
             TextField("Sound name", text: $displayName)
                 .textFieldStyle(.plain)
-                .font(.title3.weight(.semibold))
+                .font(.body)
                 .foregroundStyle(HushPalette.textPrimary)
                 .padding(.vertical, 14)
                 .padding(.horizontal, 16)
-                .background(
-                    RoundedRectangle(cornerRadius: HushRadius.sm, style: .continuous)
-                        .fill(HushPalette.raisedFill)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: HushRadius.sm, style: .continuous)
-                                .strokeBorder(HushPalette.outline, lineWidth: 1)
-                        )
-                )
+                .moodPanel()
         }
     }
 
     @ViewBuilder private var categorySection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Category")
-                .font(.caption.weight(.semibold))
-                .textCase(.uppercase)
-                .foregroundStyle(HushPalette.textSecondary)
+            MoodSectionHeader("Category")
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(SoundCategory.allCases) { cat in
-                        let isSelected = cat == category
-                        Button {
-                            category = cat
-                        } label: {
-                            HStack(spacing: 6) {
-                                // The selected chip swaps its icon for a
-                                // checkmark so selection isn't color-only.
-                                Image(systemName: isSelected ? "checkmark" : cat.icon)
-                                    .font(.footnote.weight(isSelected ? .bold : .regular))
-                                    .accessibilityHidden(true)
-                                Text(cat.rawValue)
-                                    .font(.footnote.weight(.semibold))
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(SoundCategory.allCases) { cat in
+                            Button { category = cat } label: {
+                                MoodChip(title: cat.rawValue, icon: cat.icon, mood: cat.mood,
+                                         isSelected: cat == category, showsCheckmark: true)
                             }
-                            .foregroundStyle(isSelected ? HushPalette.textPrimary : HushPalette.textSecondary)
-                            .padding(.horizontal, 14)
-                            .frame(minHeight: 44)
-                            .background(
-                                Capsule()
-                                    .fill(isSelected ? HushPalette.chipActive : HushPalette.chipMuted)
-                                    .overlay(
-                                        Capsule()
-                                            .strokeBorder(isSelected ? HushPalette.accentSoft : Color.clear, lineWidth: 1)
-                                    )
-                            )
+                            .buttonStyle(HushPressButtonStyle())
+                            .accessibilityAddTraits(cat == category ? .isSelected : [])
                         }
-                        .buttonStyle(HushPressButtonStyle())
-                        .accessibilityAddTraits(isSelected ? .isSelected : [])
                     }
+                }
+                .contentMargins(.horizontal, 20, for: .scrollContent)
+                .padding(.horizontal, -20)
+                // The guess from the file name can land off screen.
+                .onChange(of: category) { _, cat in
+                    withAnimation(HushMotion.standard) { proxy.scrollTo(cat.id, anchor: .center) }
                 }
             }
             .sensoryFeedback(.selection, trigger: category)
@@ -202,10 +175,7 @@ struct ImportSoundSheet: View {
 
     @ViewBuilder private var iconSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Icon")
-                .font(.caption.weight(.semibold))
-                .textCase(.uppercase)
-                .foregroundStyle(HushPalette.textSecondary)
+            MoodSectionHeader("Icon")
 
             // Adaptive: a fixed 6-column grid of 44pt circles overflowed
             // 375pt phones and accessibility text sizes.
@@ -229,15 +199,12 @@ struct ImportSoundSheet: View {
                 .font(.headline)
                 .foregroundStyle(isSelected ? HushPalette.textPrimary : HushPalette.textSecondary)
                 .frame(width: iconChipSize, height: iconChipSize)
-                .background(
-                    Circle()
-                        .fill(isSelected ? HushPalette.chipActive : HushPalette.chipMuted)
-                        .overlay(
-                            Circle().strokeBorder(
-                                isCategoryDefault ? HushPalette.outline : Color.clear,
-                                lineWidth: 1
-                            )
-                        )
+                .background(MoodPanelFill(), in: Circle())
+                .overlay(
+                    Circle().strokeBorder(
+                        isSelected ? HushPalette.textPrimary.opacity(0.8) : .clear,
+                        lineWidth: 1.5
+                    )
                 )
         }
         .buttonStyle(HushPressButtonStyle())
@@ -279,7 +246,7 @@ struct ImportSoundSheet: View {
             }
         }
         .padding(16)
-        .hushPanel(radius: HushRadius.md)
+        .moodPanel()
     }
 
     @ViewBuilder private var limitationNote: some View {
@@ -304,7 +271,7 @@ struct ImportSoundSheet: View {
         switch mode {
         case .newImport(let url):
             // Display name defaults to the original filename (sans extension).
-            displayName = url.deletingPathExtension().lastPathComponent
+            displayName = UserSoundLibrary.suggestedName(for: url)
             // Sniff a category from filename when possible — purely cosmetic.
             category = guessCategory(from: url.lastPathComponent)
         case .edit(let asset):
@@ -329,12 +296,12 @@ struct ImportSoundSheet: View {
         let url: URL
         switch mode {
         case .newImport(let sourceURL):
-            // We need security-scoped access for files outside the app sandbox.
-            guard sourceURL.startAccessingSecurityScopedResource() else {
-                previewError = "Couldn't access this file."
-                return
+            // Files from a picker need security-scoped access. One dropped on
+            // the Mac window may already be readable and carry no scope, so
+            // a refusal here isn't a failure; opening the file decides.
+            if sourceURL.startAccessingSecurityScopedResource() {
+                preview.holdScope(of: sourceURL)
             }
-            preview.holdScope(of: sourceURL)
             url = sourceURL
         case .edit(let asset):
             url = library.url(for: asset)
@@ -342,7 +309,7 @@ struct ImportSoundSheet: View {
 
         do {
             let player = try AVAudioPlayer(contentsOf: url)
-            player.volume = 0.6
+            player.volume = AudioEngine.isSilent ? 0 : 0.6
             preview.play(player)
         } catch {
             previewError = "Couldn't play this file."

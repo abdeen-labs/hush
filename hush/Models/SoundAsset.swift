@@ -219,6 +219,27 @@ enum SoundAssetRegistry {
         SoundAsset(id: "sample.things.clock", displayName: "Clock Ticking", category: .things,
                    fileName: "dragon-studio-slow-cinematic-clock-ticking-357979", fileExtension: "mp3", subdirectory: "Samples",
                    license: .pixabay, crossfadeStyle: .percussive, isMono: false),
+        SoundAsset(id: "sample.water.forest-stream", displayName: "Forest Stream", category: .water,
+                   fileName: "trp-forest-stream-567730", fileExtension: "mp3", subdirectory: "Samples",
+                   license: .cc0, crossfadeStyle: .stochastic, isMono: false),
+        SoundAsset(id: "sample.water.lake-shore", displayName: "Lake Shore", category: .water,
+                   fileName: "trp-lake-shore-568819", fileExtension: "mp3", subdirectory: "Samples",
+                   license: .cc0, crossfadeStyle: .rhythmic, isMono: false),
+        SoundAsset(id: "sample.water.cave-drips", displayName: "Cave Drips", category: .water,
+                   fileName: "selector-cave-drips-402929", fileExtension: "mp3", subdirectory: "Samples",
+                   license: .cc0, crossfadeStyle: .stochastic, isMono: false),
+        SoundAsset(id: "sample.rain.tin-roof", displayName: "Rain on Tin Roof", category: .rain,
+                   fileName: "cocaine-rain-on-tin-roof-611424", fileExtension: "mp3", subdirectory: "Samples",
+                   license: .cc0, crossfadeStyle: .stochastic, isMono: false),
+        SoundAsset(id: "sample.animals.cicadas", displayName: "Cicadas", category: .animals,
+                   fileName: "eqko-cicadas-645955", fileExtension: "mp3", subdirectory: "Samples",
+                   license: .cc0, crossfadeStyle: .rhythmic, isMono: false),
+        SoundAsset(id: "sample.transport.car-cabin", displayName: "Car Cabin", category: .transport,
+                   fileName: "blaukreuz-car-cabin-520999", fileExtension: "mp3", subdirectory: "Samples",
+                   license: .cc0, crossfadeStyle: .rhythmic, isMono: false),
+        SoundAsset(id: "sample.things.pencil-writing", displayName: "Pencil Writing", category: .things,
+                   fileName: "trp-pencil-writing-577333", fileExtension: "mp3", subdirectory: "Samples",
+                   license: .cc0, crossfadeStyle: .percussive, isMono: false),
     ]
 
     // MARK: - Moodist Sounds
@@ -251,7 +272,7 @@ enum SoundAssetRegistry {
                    license: .moodist, crossfadeStyle: .rhythmic, isMono: false),
 
         // Nature
-        SoundAsset(id: "moodist.nature.campfire", displayName: "Campfire", category: .fire,
+        SoundAsset(id: "moodist.nature.campfire", displayName: "Open Campfire", category: .fire,
                    fileName: "campfire", fileExtension: "mp3", subdirectory: "MoodistSounds/nature",
                    license: .moodist, crossfadeStyle: .stochastic, isMono: false),
         SoundAsset(id: "moodist.nature.droplets", displayName: "Water Droplets", category: .water,

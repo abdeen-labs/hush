@@ -6,67 +6,74 @@ struct CreditsView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                HushBackdrop()
+                SheetBackdrop()
 
                 List {
-                    Section {
-                        Text("Hush is free and open source software (GPL v3)")
-                            .font(.subheadline)
-                            .foregroundStyle(HushPalette.textPrimary)
-                    }
+                    Group {
+                        Section {
+                            Text("Hush is free and open source software (GPL v3)")
+                                .font(.subheadline)
+                                .foregroundStyle(HushPalette.textPrimary)
+                        }
 
-                    Section("Sound Credits") {
-                        VStack(alignment: .leading, spacing: 10) {
-                            creditRow(
-                                text: "Most sounds are from Moodist (moodist.mvze.net)",
-                                detail: "MIT License, with some under the Pixabay Content License or CC0"
-                            )
+                        Section {
+                            VStack(alignment: .leading, spacing: 10) {
+                                creditRow(
+                                    text: "Most sounds are from Moodist (moodist.mvze.net)",
+                                    detail: "MIT License, with some under the Pixabay Content License or CC0"
+                                )
 
-                            if let url = URL(string: "https://github.com/remvze/moodist") {
-                                Link(destination: url) {
-                                    HStack(spacing: 6) {
-                                        Image(systemName: "link")
-                                            .font(.caption)
-                                        Text("Moodist on GitHub")
-                                            .font(.subheadline)
+                                if let url = URL(string: "https://github.com/remvze/moodist") {
+                                    Link(destination: url) {
+                                        HStack(spacing: 6) {
+                                            Image(systemName: "link")
+                                                .font(.caption)
+                                            Text("Moodist on GitHub")
+                                                .font(.subheadline)
+                                        }
+                                        .foregroundStyle(HushPalette.accentSoft)
                                     }
-                                    .foregroundStyle(HushPalette.accentSoft)
                                 }
                             }
+
+                            creditRow(
+                                text: "Sounds licensed under the Pixabay Content License",
+                                detail: "Free for commercial use, no attribution required"
+                            )
+
+                            creditRow(
+                                text: "Sounds licensed under CC0 (Creative Commons Zero)",
+                                detail: "Public domain"
+                            )
+                        } header: {
+                            MoodSectionHeader("Sounds")
                         }
 
-                        creditRow(
-                            text: "Sounds licensed under the Pixabay Content License",
-                            detail: "Free for commercial use, no attribution required"
-                        )
+                        Section {
+                            creditRow(
+                                text: "Lottie by Airbnb, for the launch animation on iPhone and iPad",
+                                detail: "Apache License 2.0"
+                            )
+                        } header: {
+                            MoodSectionHeader("Software")
+                        }
 
-                        creditRow(
-                            text: "Sounds licensed under CC0 (Creative Commons Zero)",
-                            detail: "Public domain"
-                        )
-                    }
-
-                    Section("Software Credits") {
-                        creditRow(
-                            text: "Lottie by Airbnb plays the launch animation",
-                            detail: "Apache License 2.0"
-                        )
-                    }
-
-                    Section {
-                        NavigationLink("License Texts") {
-                            LicenseTextsView()
+                        Section {
+                            NavigationLink("License Texts") {
+                                LicenseTextsView()
+                            }
                         }
                     }
+                    .listRowBackground(Rectangle().fill(MoodPanelFill()))
                 }
                 .scrollContentBackground(.hidden)
-                .listStyle(.insetGrouped)
+                .hushGroupedList()
                 .foregroundStyle(HushPalette.textPrimary)
             }
             .navigationTitle("Credits")
-            .navigationBarTitleDisplayMode(.inline)
+            .hushInlineTitle()
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                         .foregroundStyle(HushPalette.textPrimary)
                 }
@@ -97,7 +104,7 @@ private struct LicenseTextsView: View {
 
     var body: some View {
         ZStack {
-            HushBackdrop()
+            SheetBackdrop()
 
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 12) {
@@ -112,6 +119,6 @@ private struct LicenseTextsView: View {
             }
         }
         .navigationTitle("License Texts")
-        .navigationBarTitleDisplayMode(.inline)
+        .hushInlineTitle()
     }
 }

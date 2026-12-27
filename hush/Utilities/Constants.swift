@@ -31,9 +31,12 @@ enum PrefsKey {
     /// The user's scene order, JSON `[UUID]` (`SceneOrderStore`).
     nonisolated static let sceneOrder = "sceneOrder"
     nonisolated static let beatSafetySeen = "hasSeenBeatSafetyWarning"
+    nonisolated static let driftEnabled = "driftEnabled"
 }
 
 enum BinauralRange: String, CaseIterable, Identifiable, Codable {
+    case delta = "Delta"
+    case theta = "Theta"
     case alpha = "Alpha"
     case smr = "SMR"
     case beta = "Beta"
@@ -43,6 +46,8 @@ enum BinauralRange: String, CaseIterable, Identifiable, Codable {
 
     nonisolated var frequencyRange: ClosedRange<Float> {
         switch self {
+        case .delta: return 1...4
+        case .theta: return 4...8
         case .alpha: return 8...13
         case .smr: return 12...15
         case .beta: return 13...30
@@ -52,6 +57,8 @@ enum BinauralRange: String, CaseIterable, Identifiable, Codable {
 
     nonisolated var defaultFrequency: Float {
         switch self {
+        case .delta: return 2
+        case .theta: return 6
         case .alpha: return 10
         case .smr: return 13
         case .beta: return 20
@@ -64,6 +71,8 @@ enum BinauralRange: String, CaseIterable, Identifiable, Codable {
     // deliberately doesn't make (see the Settings disclaimer).
     nonisolated var description: String {
         switch self {
+        case .delta: return "Slowest pulse (1-4 Hz)"
+        case .theta: return "Very slow pulse (4-8 Hz)"
         case .alpha: return "Slow pulse (8-13 Hz)"
         case .smr: return "Gentle pulse (12-15 Hz)"
         case .beta: return "Steady pulse (13-30 Hz)"
@@ -83,6 +92,16 @@ enum SoundType: String, Codable, CaseIterable, Identifiable {
     case pureTone = "Pure Tone"
     case drone = "Drone"
     case speechMasking = "Speech Masking"
+    case greenNoise = "Green Noise"
+    case rainfall = "Rainfall"
+    case surf = "Surf"
+    case gusts = "Gusts"
+    case fan = "Fan"
+    case airplaneCabin = "Airplane Cabin"
+    case singingBowls = "Singing Bowls"
+    case windChimes = "Wind Chimes"
+    case glassPad = "Glass Pad"
+    case deepHum = "Deep Hum"
     // Legacy sample types (kept for backward compat with saved presets)
     case rain = "Rain"
     case ocean = "Ocean"
@@ -108,6 +127,17 @@ enum SoundType: String, Codable, CaseIterable, Identifiable {
         case .pureTone: return "tuningfork"
         case .drone: return "waveform.circle"
         case .speechMasking: return "person.wave.2"
+        case .greenNoise: return "leaf"
+        case .rainfall: return "cloud.drizzle"
+        case .surf: return "surfboard"
+        case .gusts: return "wind.circle"
+        case .fan: return "fan"
+        case .airplaneCabin: return "airplane.circle"
+        // A bowl from the side, and tubes hanging from a rail.
+        case .singingBowls: return "circle.bottomhalf.filled"
+        case .windChimes: return "align.vertical.top"
+        case .glassPad: return "circle.hexagonpath"
+        case .deepHum: return "dot.radiowaves.right"
         case .rain: return "cloud.rain"
         case .ocean: return "tropicalstorm"
         case .thunder: return "cloud.bolt"
@@ -123,10 +153,47 @@ enum SoundType: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .whiteNoise, .pinkNoise, .brownNoise, .grayNoise,
              .binauralBeats, .isochronicTones, .monauralBeats,
-             .pureTone, .drone, .speechMasking:
+             .pureTone, .drone, .speechMasking,
+             .greenNoise, .rainfall, .surf, .gusts, .fan,
+             .airplaneCabin, .singingBowls, .windChimes,
+             .glassPad, .deepHum:
             return true
         default:
             return false
+        }
+    }
+
+    /// The steady and pulsing tones, listed under "Brain Sounds".
+    nonisolated static let brainSounds: [SoundType] = [
+        .binauralBeats, .isochronicTones, .monauralBeats,
+        .pureTone, .drone, .deepHum, .glassPad,
+    ]
+
+    /// Everything else made live, listed under "Generated".
+    nonisolated static let liveSounds: [SoundType] = [
+        .whiteNoise, .pinkNoise, .brownNoise, .grayNoise, .greenNoise, .speechMasking,
+        .rainfall, .surf, .gusts, .fan, .airplaneCabin, .singingBowls, .windChimes,
+    ]
+
+    nonisolated var isBrainSound: Bool { Self.brainSounds.contains(self) }
+
+    /// Whether the layer can sway or orbit. Binaural beats can't: they are
+    /// one tone per ear, and moving them would mix the two.
+    nonisolated var supportsMotion: Bool { self != .binauralBeats }
+
+    /// The one thing a synthesized texture lets you shape, or nil when the
+    /// type has no such control. The value lives in `SoundSource.character`.
+    nonisolated var characterControl: CharacterControl? {
+        switch self {
+        case .rainfall: return CharacterControl(title: "Intensity", lowLabel: "Drizzle", highLabel: "Downpour")
+        case .surf: return CharacterControl(title: "Swell", lowLabel: "Calm", highLabel: "Rough")
+        case .gusts: return CharacterControl(title: "Gustiness", lowLabel: "Gentle", highLabel: "Wild")
+        case .fan: return CharacterControl(title: "Speed", lowLabel: "Low", highLabel: "High")
+        case .airplaneCabin: return CharacterControl(title: "Seat", lowLabel: "Front", highLabel: "Rear")
+        case .singingBowls, .windChimes: return CharacterControl(title: "Activity", lowLabel: "Sparse", highLabel: "Busy")
+        case .glassPad: return CharacterControl(title: "Shimmer", lowLabel: "Soft", highLabel: "Bright")
+        case .deepHum: return CharacterControl(title: "Warmth", lowLabel: "Plain", highLabel: "Rich")
+        default: return nil
         }
     }
 
@@ -169,15 +236,53 @@ enum SoundType: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+/// How a layer moves around the listener.
+enum LayerMotion: String, Codable, CaseIterable, Identifiable, Sendable {
+    case still
+    case sway
+    case orbit
+
+    nonisolated var id: String { rawValue }
+
+    nonisolated var label: String {
+        switch self {
+        case .still: return "Still"
+        case .sway: return "Sway"
+        case .orbit: return "Orbit"
+        }
+    }
+
+    /// For VoiceOver: what the listener will hear.
+    nonisolated var spokenDescription: String {
+        switch self {
+        case .still: return "Stays in place"
+        case .sway: return "Moves slowly from side to side"
+        case .orbit: return "Circles around you"
+        }
+    }
+}
+
+/// Names a texture's control and both of its ends.
+nonisolated struct CharacterControl: Equatable, Sendable {
+    /// Where a layer starts, and what a layer saved without a value means.
+    static let defaultValue: Float = 0.5
+
+    let title: String
+    let lowLabel: String
+    let highLabel: String
+}
+
 enum TonePreset: String, CaseIterable, Identifiable, Codable {
     case hz174 = "174 Hz"
     case hz285 = "285 Hz"
     case hz396 = "396 Hz"
+    case hz417 = "417 Hz"
     case hz432 = "432 Hz"
     case hz528 = "528 Hz"
     case hz639 = "639 Hz"
     case hz741 = "741 Hz"
     case hz852 = "852 Hz"
+    case hz963 = "963 Hz"
 
     nonisolated var id: String { rawValue }
 
@@ -186,11 +291,13 @@ enum TonePreset: String, CaseIterable, Identifiable, Codable {
         case .hz174: return 174
         case .hz285: return 285
         case .hz396: return 396
+        case .hz417: return 417
         case .hz432: return 432
         case .hz528: return 528
         case .hz639: return 639
         case .hz741: return 741
         case .hz852: return 852
+        case .hz963: return 963
         }
     }
 

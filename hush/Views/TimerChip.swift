@@ -1,3 +1,4 @@
+#if os(iOS)
 import SwiftUI
 
 /// The transport bar's timer control. Idle, it shows the last-used length
@@ -39,21 +40,18 @@ struct TimerChip: View {
                     .contentTransition(reduceMotion ? .identity : .numericText(countsDown: true))
             }
             .foregroundStyle(HushPalette.textPrimary)
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 14)
             .padding(.vertical, 8)
             .frame(minHeight: minHeight)
-            .background(
+            .background {
                 // Running reads as "on" by more than color: the countdown
-                // replaces the length, and the rim picks up the accent.
-                Capsule()
-                    .fill(timer.isRunning ? HushPalette.chipActive : HushPalette.raisedFill)
-                    .overlay(
-                        Capsule().strokeBorder(
-                            timer.isRunning ? HushPalette.accentSoft : HushPalette.outline,
-                            lineWidth: 1
-                        )
-                    )
-            )
+                // replaces the length, and the chip gains a rim.
+                if timer.isRunning {
+                    Capsule()
+                        .fill(HushPalette.textPrimary.opacity(0.1))
+                        .strokeBorder(HushPalette.textPrimary.opacity(0.5), lineWidth: 1)
+                }
+            }
             .contentShape(Capsule())
         }
         .buttonStyle(TapOrLongPressButtonStyle(onLongPress: chooseDuration))
@@ -126,3 +124,4 @@ private struct TapOrLongPressBody: View {
             .sensoryFeedback(.impact(weight: .medium), trigger: longPressCount)
     }
 }
+#endif

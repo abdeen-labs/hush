@@ -4,8 +4,8 @@ import Testing
 @testable import hush
 
 // Scene swaps: the mix generation the layer lists key on, and the scroll
-// compensation that keeps the scene list still while the panels above it
-// resize. Nothing here starts the audio engine.
+// compensation that keeps the scene grid still while the mix above it
+// resizes. Nothing here starts the audio engine.
 
 private func layers(_ count: Int) -> [SoundSource] {
     let types: [SoundType] = [.whiteNoise, .pinkNoise, .brownNoise, .grayNoise, .pureTone, .drone]
@@ -48,6 +48,7 @@ struct MixGenerationTests {
     }
 }
 
+#if os(iOS)
 // MARK: - Scene list anchor
 
 @MainActor
@@ -112,9 +113,19 @@ struct SceneListAnchorTests {
         #expect(anchor.compensatedOffset(forGrowth: -50) == 750)
     }
 
+    @Test func scrollTargetCountsFromTheTopOfTheContent() {
+        // scrollTo(y:) measures without the 140pt inset an offset includes.
+        let anchor = SceneListAnchor()
+        anchor.geometry = geometry(offsetY: 300)
+        #expect(anchor.scrollTarget(forGrowth: 88) == nil, "not armed")
+        anchor.armForSceneSwap()
+        #expect(anchor.scrollTarget(forGrowth: 88) == 528)
+    }
+
     @Test func noGeometryYetMeansNoScroll() {
         let anchor = SceneListAnchor()
         anchor.armForSceneSwap()
         #expect(anchor.compensatedOffset(forGrowth: 88) == nil)
     }
 }
+#endif

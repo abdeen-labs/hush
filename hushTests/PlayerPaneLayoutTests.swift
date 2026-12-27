@@ -1,4 +1,5 @@
-import CoreGraphics
+#if os(iOS)
+import SwiftUI
 import Testing
 @testable import hush
 
@@ -74,4 +75,12 @@ struct PlayerPaneLayoutTests {
         let empty = PlayerPaneGeometry()
         #expect(PlayerPaneLayout.resolve(isRegularWidth: true, containerWidth: empty.width, folds: empty.folds) == .singleColumn)
     }
+
+    @Test func screenIncludesTheSafeAreas() {
+        let geometry = PlayerPaneGeometry(
+            width: 400, height: 780, safeArea: EdgeInsets(top: 60, leading: 0, bottom: 34, trailing: 2)
+        )
+        #expect(geometry.screen == CGSize(width: 402, height: 874))
+    }
 }
+#endif

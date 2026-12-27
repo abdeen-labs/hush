@@ -243,12 +243,39 @@ struct TimerSpeechTests {
 // MARK: - Onboarding handoff
 
 @MainActor
+@Suite(.serialized)
 struct OnboardingHandoffTests {
     @Test func requestIsConsumedOnce() {
         _ = OnboardingHandoff.consumeStartFirstScene()
         #expect(OnboardingHandoff.consumeStartFirstScene() == false)
 
         OnboardingHandoff.requestStartFirstScene()
+        #expect(OnboardingHandoff.consumeStartFirstScene())
+        #expect(OnboardingHandoff.consumeStartFirstScene() == false)
+    }
+
+    #if os(iOS)
+    @Test func everyTasteStartsItsBuiltInSceneOnce() {
+        for taste in OnboardingTaste.allCases {
+            OnboardingHandoff.requestStart(sceneID: taste.sceneID)
+            #expect(OnboardingHandoff.consumeScene(in: Preset.builtIn)?.id == taste.sceneID)
+            #expect(OnboardingHandoff.consumeScene(in: Preset.builtIn) == nil)
+            #expect(!taste.sources.isEmpty)
+        }
+        // Four different places, or the picture wouldn't change on a tap.
+        #expect(Set(OnboardingTaste.allCases.map { SeascapeState.mood(for: $0.sources) }).count == 4)
+    }
+    #endif
+
+    @Test func fallsBackToTheFirstScene() {
+        OnboardingHandoff.requestStartFirstScene()
+        #expect(OnboardingHandoff.consumeScene(in: Preset.builtIn)?.id == Preset.builtIn[0].id)
+
+        OnboardingHandoff.requestStart(sceneID: UUID())
+        #expect(OnboardingHandoff.consumeScene(in: Preset.builtIn)?.id == Preset.builtIn[0].id)
+
+        // The older call still answers a specific request.
+        OnboardingHandoff.requestStart(sceneID: Preset.builtIn[1].id)
         #expect(OnboardingHandoff.consumeStartFirstScene())
         #expect(OnboardingHandoff.consumeStartFirstScene() == false)
     }

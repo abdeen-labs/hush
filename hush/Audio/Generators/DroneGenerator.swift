@@ -48,8 +48,10 @@ final class DroneGenerator: SoundGenerator, @unchecked Sendable {
 
     nonisolated func generateMono(into buffer: UnsafeMutablePointer<Float>, frameCount: Int) {
         let targetVol = Float(bitPattern: _volume.load(ordering: .relaxed))
-        var (vol, volStep) = ramp.step(toward: targetVol, frameCount: frameCount)
-        let freq = Double(Float(bitPattern: _frequency.load(ordering: .relaxed)))
+        let pitch = Float(bitPattern: _frequency.load(ordering: .relaxed))
+        let freq = Double(pitch)
+        // Through the same ramp as the volume, so a new pitch can't step it.
+        var (vol, volStep) = ramp.step(toward: targetVol * ToneLoudness.gain(at: pitch), frameCount: frameCount)
         let twoPi = 2.0 * Double.pi
 
         // Fundamental: center ± detune

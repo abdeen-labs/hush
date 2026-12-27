@@ -1,3 +1,4 @@
+#if os(iOS)
 import SwiftUI
 
 /// How the player screen arranges itself for the space it's given.
@@ -76,5 +77,16 @@ nonisolated enum PlayerPaneLayout: Equatable {
 /// What the player measures to choose a `PlayerPaneLayout`.
 nonisolated struct PlayerPaneGeometry: Equatable, Sendable {
     var width: CGFloat = 0
+    var height: CGFloat = 0
+    var safeArea = EdgeInsets()
     var folds: [CGRect] = []
+
+    /// The whole screen, safe areas included: what the seascape fills.
+    var screen: CGSize {
+        CGSize(
+            width: width + safeArea.leading + safeArea.trailing,
+            height: height + safeArea.top + safeArea.bottom
+        )
+    }
 }
+#endif

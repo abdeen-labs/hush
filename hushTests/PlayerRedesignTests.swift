@@ -219,9 +219,11 @@ struct LastTimerDurationTests {
         }
     }
 
+    #if os(iOS)
     @Test func chipLabelIsWholeMinutes() {
         #expect(TimerChip.shortLabel(for: 25 * 60) == "25m")
         #expect(TimerChip.shortLabel(for: 90 * 60) == "90m")
         #expect(TimerChip.shortLabel(for: 20) == "1m", "Never reads 0m")
     }
+    #endif
 }

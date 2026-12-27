@@ -673,11 +673,16 @@ struct BinauralRangeTests {
     }
 
     @Test func specificRangeValues() {
+        #expect(BinauralRange.allCases == [.delta, .theta, .alpha, .smr, .beta, .gamma])
+        #expect(BinauralRange.delta.frequencyRange == 1...4)
+        #expect(BinauralRange.theta.frequencyRange == 4...8)
         #expect(BinauralRange.alpha.frequencyRange == 8...13)
         #expect(BinauralRange.smr.frequencyRange == 12...15)
         #expect(BinauralRange.beta.frequencyRange == 13...30)
         #expect(BinauralRange.gamma.frequencyRange == 38...42)
 
+        #expect(BinauralRange.delta.defaultFrequency == 2)
+        #expect(BinauralRange.theta.defaultFrequency == 6)
         #expect(BinauralRange.alpha.defaultFrequency == 10)
         #expect(BinauralRange.smr.defaultFrequency == 13)
         #expect(BinauralRange.beta.defaultFrequency == 20)
@@ -702,7 +707,10 @@ struct SoundTypeTests {
     @Test func generatedTypesAreCorrect() {
         let generated: [SoundType] = [.whiteNoise, .pinkNoise, .brownNoise, .grayNoise,
                                        .speechMasking, .binauralBeats, .isochronicTones,
-                                       .monauralBeats, .pureTone, .drone]
+                                       .monauralBeats, .pureTone, .drone,
+                                       .greenNoise, .rainfall, .surf, .gusts, .fan,
+                                       .airplaneCabin, .singingBowls, .windChimes,
+                                       .glassPad, .deepHum]
         for type in generated {
             #expect(type.isGenerated, "\(type.rawValue) should be generated")
             #expect(!type.isLegacySample)
@@ -732,7 +740,10 @@ struct SoundTypeTests {
     @Test func generatedTypesHaveNoSampleFileName() {
         let generated: [SoundType] = [.whiteNoise, .pinkNoise, .brownNoise, .grayNoise,
                                        .speechMasking, .binauralBeats, .isochronicTones,
-                                       .monauralBeats, .pureTone, .drone]
+                                       .monauralBeats, .pureTone, .drone,
+                                       .greenNoise, .rainfall, .surf, .gusts, .fan,
+                                       .airplaneCabin, .singingBowls, .windChimes,
+                                       .glassPad, .deepHum]
         for type in generated {
             #expect(type.sampleFileName == nil)
         }
@@ -770,11 +781,13 @@ struct TonePresetTests {
         #expect(TonePreset.hz174.frequency == 174)
         #expect(TonePreset.hz285.frequency == 285)
         #expect(TonePreset.hz396.frequency == 396)
+        #expect(TonePreset.hz417.frequency == 417)
         #expect(TonePreset.hz432.frequency == 432)
         #expect(TonePreset.hz528.frequency == 528)
         #expect(TonePreset.hz639.frequency == 639)
         #expect(TonePreset.hz741.frequency == 741)
         #expect(TonePreset.hz852.frequency == 852)
+        #expect(TonePreset.hz963.frequency == 963)
     }
 
     @Test func labelsMatchRawValues() {
@@ -2428,11 +2441,16 @@ struct PresetIdentityTests {
             "Calm": "6261F106-4DB0-40B0-9402-12022A724305",
             "Storm": "844BE7D2-F450-4FFC-8DB6-69AAC670D4D1",
             "Speech Mask": "85BF37DD-A998-4E6F-87E0-D0C72C10FA43",
-            "Gamma Focus": "9C4DFB9E-B150-4F11-90A1-7397A6E46ECC",
+            "Pulse": "9C4DFB9E-B150-4F11-90A1-7397A6E46ECC",
             "Coffee Shop": "8B1ECE4B-7261-4607-8A58-521AAE1BE7F0",
             "Rainy Day": "2CA054C9-B389-4C55-8EB2-44B3FDB4017E",
             "Forest": "9AEED8A8-1B77-4A4D-9060-100C369FAC2D",
             "Cozy": "23619273-4D24-49F5-BF09-CDBD0676A895",
+            "Night Flight": "E84F4F0A-7373-426E-BEDD-7D0F2C2A97B8",
+            "Lagoon": "7DA8B6ED-88E6-49E8-A892-8A0F40256B52",
+            "Temple Rain": "F866CBB8-1C67-4D02-BC24-5D02E7D9EA16",
+            "Lake House": "14268A43-2EA7-4851-A75C-094BB06173B8",
+            "Road Trip": "E65936E2-4E73-43C7-87F4-83160E32B928",
         ]
         #expect(Preset.builtIn.count == expected.count)
         for preset in Preset.builtIn {

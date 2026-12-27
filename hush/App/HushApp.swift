@@ -13,9 +13,13 @@ struct HushApp: App {
     /// reach it when the system launches Hush in the background to run a
     /// shortcut. No window or view exists on that path.
     @State private var player: PlayerViewModel
+    #if os(macOS)
+    @NSApplicationDelegateAdaptor(MacAppDelegate.self) private var appDelegate
+    #else
     /// Owned here, not by a view, so the launch sequence runs exactly once per
     /// app process — scene resumes and view rebuilds can't restart it.
     @State private var launchCoordinator = LaunchCoordinator()
+    #endif
     /// Set when ModelContainer creation falls back to an in-memory store —
     /// presets and imports won't persist this session, and the user needs to
     /// know that. Surfaced as an alert via PlayerViewModel.errorMessage.
@@ -73,16 +77,22 @@ struct HushApp: App {
         player.bindUserSoundLibrary(library)
         player.bindModelContext(container.mainContext)
         _player = State(initialValue: player)
-        AppDependencyManager.shared.add(dependency: player)
+        player.registerForIntents()
+        TimerActivityController.shared.follow(player)
         HushShortcuts.updateAppShortcutParameters()
     }
 
     var body: some Scene {
+        #if os(macOS)
+        MacScenes(player: player, library: userSoundLibrary, context: sharedModelContainer.mainContext, storageFailureMessage: storageFailureMessage)
+            .modelContainer(sharedModelContainer)
+        #else
         WindowGroup {
             RootView(player: player, storageFailureMessage: storageFailureMessage)
                 .environment(userSoundLibrary)
                 .environment(launchCoordinator)
         }
         .modelContainer(sharedModelContainer)
+        #endif
     }
 }

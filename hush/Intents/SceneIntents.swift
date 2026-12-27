@@ -57,7 +57,7 @@ struct SceneQuery: EntityStringQuery {
 
     /// Scenes whose name contains `query`, ignoring case and diacritics, so
     /// "cafe" finds "Café". An exact name match sorts first, so "Focus"
-    /// picks Focus over Gamma Focus. Internal for tests.
+    /// picks Focus over Deep Focus. Internal for tests.
     @MainActor
     static func scenes(matching query: String, in scenes: [Preset]) -> [Preset] {
         let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -121,7 +121,7 @@ nonisolated enum SceneIntentError: Error, CustomLocalizedStringResourceConvertib
 /// refresh when `updateAppShortcutParameters()` runs (launch and
 /// backgrounding).
 nonisolated struct HushShortcuts: AppShortcutsProvider {
-    static var appShortcuts: [AppShortcut] {
+    @AppShortcutsBuilder static var appShortcuts: [AppShortcut] {
         AppShortcut(
             intent: PlaySceneIntent(),
             phrases: [
@@ -133,6 +133,35 @@ nonisolated struct HushShortcuts: AppShortcutsProvider {
             ],
             shortTitle: "Play Scene",
             systemImageName: "play.circle.fill"
+        )
+        AppShortcut(
+            intent: PlayPauseIntent(),
+            phrases: [
+                "Play or pause \(.applicationName)",
+                "Pause \(.applicationName)",
+                "Resume \(.applicationName)",
+            ],
+            shortTitle: "Play or Pause",
+            systemImageName: "playpause.fill"
+        )
+        AppShortcut(
+            intent: StartTimerIntent(),
+            phrases: [
+                "Start a timer in \(.applicationName)",
+                "Start a \(.applicationName) timer",
+                "Set a \(.applicationName) timer",
+            ],
+            shortTitle: "Start Timer",
+            systemImageName: "timer"
+        )
+        AppShortcut(
+            intent: StopPlaybackIntent(),
+            phrases: [
+                "Stop \(.applicationName)",
+                "Turn off \(.applicationName)",
+            ],
+            shortTitle: "Stop",
+            systemImageName: "stop.fill"
         )
     }
 }

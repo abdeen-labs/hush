@@ -1,4 +1,7 @@
 import AVFoundation
+#if os(iOS)
+import UIKit
+#endif
 import AudioToolbox
 import MediaPlayer
 import os.log
@@ -10,7 +13,7 @@ private let logger = Logger(subsystem: "dev.abdeen.hush", category: "AudioEngine
 // Sample-based sounds use AVAudioPlayerNode with pre-baked loop buffers.
 // Singleton — accessed from PlayerViewModel.
 final class AudioEngine: @unchecked Sendable {
-    static let shared = AudioEngine()
+    static let shared = AudioEngine(ownsSystemControls: true)
 
     private struct SourceConfiguration: Sendable, Equatable {
         var type: SoundType
@@ -20,6 +23,8 @@ final class AudioEngine: @unchecked Sendable {
         var toneFrequency: Float?
         var assetID: String?
         var maskingStrength: Float?
+        var character: Float?
+        var motion: LayerMotion = .still
     }
 
     private static let fadeDurationKey = "fadeDuration"
@@ -35,6 +40,13 @@ final class AudioEngine: @unchecked Sendable {
     private var generators: [UUID: any SoundGenerator] = [:]
     // Render-cycle counters, one per source node (see RenderTicker)
     private var renderTickers: [UUID: RenderTicker] = [:]
+    // Sway and Orbit, one per layer that can move. A generated layer's runs in
+    // its render callback; a recorded layer's belongs to its motion unit.
+    private var motions: [UUID: LayerMotionProcessor] = [:]
+    private var motionUnits: [UUID: AVAudioUnitEffect] = [:]
+    /// Motion is drawn differently for headphones and speakers. Cached:
+    /// asking the system is a round trip.
+    private var motionUsesHeadphoneCues = AudioEngine.wantsHeadphoneCues
 
     // Sample-based sources — AVAudioPlayerNode with pre-baked loop buffers
     private var playerNodes: [UUID: AVAudioPlayerNode] = [:]
@@ -67,13 +79,20 @@ final class AudioEngine: @unchecked Sendable {
     // Per-source fade timers
     private var sourceFadeTimers: [UUID: Timer] = [:]
 
+    // Drift: a slow wander on each layer's level (see LevelDrift)
+    private(set) var isDriftEnabled = false
+    private var driftGains: [UUID: Float] = [:]
+    private var driftTimer: Timer?
+
     // Actual hardware sample rate, queried from engine output node at setup
     private(set) var actualSampleRate: Double = 44100
 
     // Audio format: stereo, 32-bit float, interleaved, at actual hardware rate
     private var format: AVAudioFormat!
 
-    private(set) var isPlaying = false
+    private(set) var isPlaying = false {
+        didSet { if isPlaying, !oldValue { runDrift() } }
+    }
     private(set) var isInterrupted = false
     private var isRebuildingGraph = false
     private(set) var shouldResumeAfterInterruption = false
@@ -83,6 +102,17 @@ final class AudioEngine: @unchecked Sendable {
     /// bookkeeping without audio hardware; production never reassigns it.
     var startEngineIO: (AVAudioEngine) throws -> Void = { try $0.start() }
 
+    /// Debug builds launched with `HUSH_SILENT=1` run the whole graph with
+    /// the output muted, so the app can be driven for screenshots and UI
+    /// checks without making a sound.
+    static let isSilent: Bool = {
+        #if DEBUG
+        ProcessInfo.processInfo.environment["HUSH_SILENT"] == "1"
+        #else
+        false
+        #endif
+    }()
+
     // Background loading queue
     private let loadingQueue = DispatchQueue(label: "dev.abdeen.hush.audio.loading", qos: .userInitiated)
 
@@ -90,6 +120,10 @@ final class AudioEngine: @unchecked Sendable {
     private var interruptionObserver: Any?
     private var routeChangeObserver: Any?
     private var mediaServicesResetObserver: Any?
+    private var monoAudioObserver: Any?
+    #if os(macOS)
+    private let outputDeviceMonitor = AudioOutputMonitor()
+    #endif
     private var engineConfigurationObserver: Any?
 
     // Callbacks for events the UI needs to handle
@@ -115,28 +149,45 @@ final class AudioEngine: @unchecked Sendable {
     var currentPresetName: String = "Hush"
     var currentPresetIcon: String?
 
-    private init() {
+    /// Only `shared` answers the system: remote commands, interruptions and
+    /// route changes. Tests build a separate engine without them, so a render
+    /// check can't disturb, or be disturbed by, the app's.
+    init(ownsSystemControls: Bool = false) {
         // 200MB cache limit
         bufferCache.totalCostLimit = 200 * 1024 * 1024
         bufferCache.name = "dev.abdeen.hush.audio.bufferCache"
 
         configureAudioSession()
         configureEngineGraph()
-        setupSessionObservers()
-        setupRemoteCommandCenter()
+        if ownsSystemControls {
+            setupSessionObservers()
+            setupRemoteCommandCenter()
+        }
     }
 
     // MARK: - Audio Session
 
     private static var sessionCategoryConfigured = false
 
+    /// On iOS a mixable session can't own Now Playing, so mixing is the
+    /// trade-off the user picks. Mac apps always mix, so there the setting
+    /// only decides whether Hush takes the media keys, and it does by default.
+    nonisolated static let mixWithOtherAudioDefault: Bool = {
+        #if os(macOS)
+        false
+        #else
+        true
+        #endif
+    }()
+
     private static var mixWithOtherAudio: Bool {
         let defaults = UserDefaults.standard
         return defaults.object(forKey: mixWithOtherAudioKey) == nil
-            ? true
+            ? mixWithOtherAudioDefault
             : defaults.bool(forKey: mixWithOtherAudioKey)
     }
 
+    #if os(iOS)
     private static func configureAudioSessionCategoryIfNeeded() {
         guard !sessionCategoryConfigured else { return }
         let session = AVAudioSession.sharedInstance()
@@ -188,6 +239,30 @@ final class AudioEngine: @unchecked Sendable {
         }
     }
 
+    private func deactivateAudioSession() {
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+    #else
+    // macOS has no AVAudioSession: every app mixes with every other app, and
+    // the engine follows the default output device by itself.
+
+    func reconfigureAudioSession(mixWithOthers: Bool) {
+        assertMainThread()
+        UserDefaults.standard.set(mixWithOthers, forKey: Self.mixWithOtherAudioKey)
+        if mixWithOthers {
+            clearNowPlaying()
+        } else if isPlaying {
+            updateNowPlaying()
+        }
+    }
+
+    func configureAudioSession() {}
+
+    private func activateAudioSession() {}
+
+    private func deactivateAudioSession() {}
+    #endif
+
     private func configureEngineGraph() {
         engine.isAutoShutdownEnabled = false
         engine.attach(mixerNode)
@@ -212,7 +287,15 @@ final class AudioEngine: @unchecked Sendable {
         let limiter = Self.makePeakLimiter()
         engine.attach(limiter)
         engine.connect(mixerNode, to: limiter, format: format)
-        engine.connect(limiter, to: engine.outputNode, format: format)
+        if Self.isSilent {
+            let mute = AVAudioMixerNode()
+            engine.attach(mute)
+            mute.outputVolume = 0
+            engine.connect(limiter, to: mute, format: format)
+            engine.connect(mute, to: engine.outputNode, format: format)
+        } else {
+            engine.connect(limiter, to: engine.outputNode, format: format)
+        }
         Self.configurePeakLimiter(limiter)
         limiterNode = limiter
 
@@ -263,6 +346,7 @@ final class AudioEngine: @unchecked Sendable {
     // MARK: - Session Observers
 
     private func setupSessionObservers() {
+        #if os(iOS)
         let session = AVAudioSession.sharedInstance()
 
         interruptionObserver = NotificationCenter.default.addObserver(
@@ -288,6 +372,20 @@ final class AudioEngine: @unchecked Sendable {
         ) { [weak self] _ in
             self?.handleMediaServicesReset()
         }
+
+        monoAudioObserver = NotificationCenter.default.addObserver(
+            forName: UIAccessibility.monoAudioStatusDidChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.refreshMotionOutput()
+        }
+        #else
+        outputDeviceMonitor.onChange = { [weak self] previous, current in
+            self?.handleOutputDeviceChange(from: previous, to: current)
+        }
+        outputDeviceMonitor.start()
+        #endif
     }
 
     private func registerEngineConfigurationObserver() {
@@ -304,6 +402,7 @@ final class AudioEngine: @unchecked Sendable {
         }
     }
 
+    #if os(iOS)
     /// Internal (not private) so tests can drive it with a synthesized
     /// notification.
     func handleInterruption(_ notification: Notification) {
@@ -355,11 +454,24 @@ final class AudioEngine: @unchecked Sendable {
               let reasonValue = userInfo[AVAudioSessionRouteChangeReasonKey] as? UInt,
               let reason = AVAudioSession.RouteChangeReason(rawValue: reasonValue) else { return }
 
+        refreshMotionOutput()
         guard reason == .oldDeviceUnavailable else { return }
         let previousRoute = userInfo[AVAudioSessionRouteChangePreviousRouteKey] as? AVAudioSessionRouteDescription
         let lostPrivateRoute = previousRoute?.outputs.contains { Self.pausesOnRouteLoss($0.portType) } ?? false
         guard lostPrivateRoute, !Self.privateListeningRouteConnected else { return }
+        pauseForLostHeadphones()
+    }
+    #else
+    /// The Mac counterpart of a route change: headphones were the output and
+    /// now they aren't.
+    private func handleOutputDeviceChange(from previous: AudioOutputDevice?, to current: AudioOutputDevice?) {
+        refreshMotionOutput()
+        guard previous?.isPrivateListening == true, current?.isPrivateListening != true else { return }
+        pauseForLostHeadphones()
+    }
+    #endif
 
+    private func pauseForLostHeadphones() {
         // Apple's guidance: losing headphones pauses, so nothing carries on
         // out of the speaker. A stop() fade-out still in flight finishes now
         // for the same reason.
@@ -387,16 +499,19 @@ final class AudioEngine: @unchecked Sendable {
         rebuildAudioGraph(shouldResumePlayback: isPlaying && !isInterrupted)
     }
 
+    #if os(iOS)
     private func handleMediaServicesReset() {
         Self.sessionCategoryConfigured = false
         configureAudioSession()
         rebuildAudioGraph(shouldResumePlayback: isPlaying || shouldResumeAfterInterruption)
     }
+    #endif
 
     deinit {
         if let obs = interruptionObserver { NotificationCenter.default.removeObserver(obs) }
         if let obs = routeChangeObserver { NotificationCenter.default.removeObserver(obs) }
         if let obs = mediaServicesResetObserver { NotificationCenter.default.removeObserver(obs) }
+        if let obs = monoAudioObserver { NotificationCenter.default.removeObserver(obs) }
         if let obs = engineConfigurationObserver { NotificationCenter.default.removeObserver(obs) }
     }
 
@@ -413,7 +528,9 @@ final class AudioEngine: @unchecked Sendable {
                    binauralFrequency: Float? = nil,
                    toneFrequency: Float? = nil,
                    assetID: String? = nil,
-                   maskingStrength: Float? = nil) {
+                   maskingStrength: Float? = nil,
+                   character: Float? = nil,
+                   motion: LayerMotion? = nil) {
         assertMainThread()
         staleSourceIDs.remove(id)
         let config = SourceConfiguration(
@@ -423,7 +540,9 @@ final class AudioEngine: @unchecked Sendable {
             binauralFrequency: binauralFrequency,
             toneFrequency: toneFrequency,
             assetID: assetID,
-            maskingStrength: maskingStrength
+            maskingStrength: maskingStrength,
+            character: character,
+            motion: type.supportsMotion ? motion ?? .still : .still
         )
 
         sourceConfigurations[id] = config
@@ -455,6 +574,9 @@ final class AudioEngine: @unchecked Sendable {
         if let gen = generator as? SpeechMaskingGenerator, let strength = config.maskingStrength {
             gen.strength = strength
         }
+        if let gen = generator as? TextureGenerator {
+            gen.character = config.character ?? CharacterControl.defaultValue
+        }
         generators[id] = generator
 
         guard let fmt = format else {
@@ -463,7 +585,13 @@ final class AudioEngine: @unchecked Sendable {
         }
 
         let ticker = RenderTicker()
-        let sourceNode = makeSourceNode(for: generator, ticker: ticker, format: fmt)
+        var motion: LayerMotionProcessor?
+        if config.type.supportsMotion {
+            motion = LayerMotionProcessor(sampleRate: fmt.sampleRate)
+            motions[id] = motion
+            configureMotion(for: id, config: config)
+        }
+        let sourceNode = makeSourceNode(for: generator, motion: motion, ticker: ticker, format: fmt)
         engine.attach(sourceNode)
         engine.connect(sourceNode, to: mixerNode, format: format)
         sourceNodes[id] = sourceNode
@@ -481,11 +609,12 @@ final class AudioEngine: @unchecked Sendable {
     /// dynamic cast per render cycle (swift_dynamicCast can take runtime
     /// locks on its slow path, which is off-limits on the audio thread).
     /// Callers pass the existential; SE-0352 opens it to bind `G`.
-    /// The generator and ticker are kept alive by the `generators` /
-    /// `renderTickers` dictionaries and, after removal, briefly by
-    /// `retiredGenerators` / `retiredRenderTickers`.
-    private func makeSourceNode<G: SoundGenerator>(for generator: G, ticker: RenderTicker, format: AVAudioFormat) -> AVAudioSourceNode {
+    /// The generator, motion and ticker are kept alive by the `generators` /
+    /// `motions` / `renderTickers` dictionaries and, after removal, briefly
+    /// by `retiredRenderObjects`.
+    private func makeSourceNode<G: SoundGenerator>(for generator: G, motion: LayerMotionProcessor?, ticker: RenderTicker, format: AVAudioFormat) -> AVAudioSourceNode {
         let unmanagedGen = Unmanaged.passUnretained(generator)
+        let unmanagedMotion = motion.map { Unmanaged.passUnretained($0) }
         let unmanagedTicker = Unmanaged.passUnretained(ticker)
 
         return AVAudioSourceNode(format: format) { (isSilence, _, frameCount, outputData) -> OSStatus in
@@ -506,9 +635,73 @@ final class AudioEngine: @unchecked Sendable {
             }
 
             gen.generateStereo(left: ch0, right: ch1, frameCount: frames)
+            if let unmanagedMotion {
+                unmanagedMotion._withUnsafeGuaranteedRef { $0.process(left: ch0, right: ch1, frameCount: frames) }
+            }
             unmanagedTicker.takeUnretainedValue().tick()
             return noErr
         }
+    }
+
+    // MARK: - Layer Motion
+
+    private func configureMotion(for id: UUID, config: SourceConfiguration) {
+        guard let motion = motions[id] else { return }
+        motion.vary(by: id)
+        motion.usesHeadphoneCues = motionUsesHeadphoneCues
+        motion.motion = config.motion
+    }
+
+    /// One delayed ear only makes sense beside the other: with Mono Audio on,
+    /// the two would be summed into a hollow sweep.
+    private static var wantsHeadphoneCues: Bool {
+        #if os(iOS)
+        headphonesConnected && !UIAccessibility.isMonoAudioEnabled
+        #else
+        headphonesConnected
+        #endif
+    }
+
+    /// The output changed: moving layers glide over to its kind of cues.
+    private func refreshMotionOutput() {
+        motionUsesHeadphoneCues = Self.wantsHeadphoneCues
+        for motion in motions.values { motion.usesHeadphoneCues = motionUsesHeadphoneCues }
+    }
+
+    /// Attaches a player for a recorded layer: player → motion unit → mixer.
+    /// `AVAudioPlayerNode.volume` still acts where the chain meets the mixer.
+    private func attachPlayerNode(id: UUID, config: SourceConfiguration) -> AVAudioPlayerNode {
+        let node = AVAudioPlayerNode()
+        engine.attach(node)
+        if let (unit, motion) = MotionAudioUnit.makeNode() {
+            motionUnits[id] = unit
+            motions[id] = motion
+            configureMotion(for: id, config: config)
+            engine.attach(unit)
+            engine.connect(node, to: unit, format: format)
+            engine.connect(unit, to: mixerNode, format: format)
+        } else {
+            logger.error("Layer motion unavailable; playing the layer in place")
+            engine.connect(node, to: mixerNode, format: format)
+        }
+        node.volume = config.volume
+        playerNodes[id] = node
+        return node
+    }
+
+    private func detachPlayerNode(id: UUID) {
+        guard let node = playerNodes.removeValue(forKey: id) else { return }
+        node.stop()
+        engine.disconnectNodeOutput(node)
+        engine.detach(node)
+        if let unit = motionUnits.removeValue(forKey: id) {
+            engine.disconnectNodeOutput(unit)
+            engine.detach(unit)
+            // Its render block holds the processor unretained.
+            retire([unit])
+        }
+        motions.removeValue(forKey: id)
+        samplePlayers.removeValue(forKey: id)
     }
 
     // MARK: - Sample Buffers
@@ -627,13 +820,9 @@ final class AudioEngine: @unchecked Sendable {
 
         // Lazy-load on background queue
         let generation = bufferGeneration(for: assetID)
-        let playerNode = AVAudioPlayerNode()
-        engine.attach(playerNode)
-        engine.connect(playerNode, to: mixerNode, format: format)
         // Nothing is scheduled until the load lands; startLoadedSample
         // decides the starting gain then.
-        playerNode.volume = config.volume
-        playerNodes[id] = playerNode
+        let playerNode = attachPlayerNode(id: id, config: config)
 
         loadingQueue.async { [weak self] in
             let player = SampleLoopPlayer()
@@ -689,11 +878,7 @@ final class AudioEngine: @unchecked Sendable {
                     if asset.id.hasPrefix("user.") {
                         self.onSampleAssetMissing?(asset.id)
                     }
-                    currentNode.stop()
-                    self.engine.disconnectNodeOutput(currentNode)
-                    self.engine.detach(currentNode)
-                    self.playerNodes.removeValue(forKey: id)
-                    self.samplePlayers.removeValue(forKey: id)
+                    self.detachPlayerNode(id: id)
                 }
             }
         }
@@ -704,16 +889,10 @@ final class AudioEngine: @unchecked Sendable {
     /// Returns false (attaching nothing) when the cached buffer doesn't fit
     /// the graph; the caller falls back to a fresh load.
     private func finishSampleSetup(id: UUID, config: SourceConfiguration, buffer: AVAudioPCMBuffer, asset: SoundAsset) -> Bool {
-        let playerNode = AVAudioPlayerNode()
-        engine.attach(playerNode)
-        engine.connect(playerNode, to: mixerNode, format: format)
-        playerNode.volume = config.volume
-        playerNodes[id] = playerNode
+        let playerNode = attachPlayerNode(id: id, config: config)
 
         guard startLoadedSample(id: id, node: playerNode, buffer: buffer) else {
-            engine.disconnectNodeOutput(playerNode)
-            engine.detach(playerNode)
-            playerNodes.removeValue(forKey: id)
+            detachPlayerNode(id: id)
             return false
         }
 
@@ -730,11 +909,7 @@ final class AudioEngine: @unchecked Sendable {
 
     private func addLegacySampleSource(id: UUID, config: SourceConfiguration, fileName: String) {
         let sr = actualSampleRate
-        let playerNode = AVAudioPlayerNode()
-        engine.attach(playerNode)
-        engine.connect(playerNode, to: mixerNode, format: format)
-        playerNode.volume = config.volume
-        playerNodes[id] = playerNode
+        let playerNode = attachPlayerNode(id: id, config: config)
 
         loadingQueue.async { [weak self] in
             let player = SampleLoopPlayer(fileName: fileName, sampleRate: sr)
@@ -766,11 +941,7 @@ final class AudioEngine: @unchecked Sendable {
                     if missingID.hasPrefix("user.") {
                         self.onSampleAssetMissing?(missingID)
                     }
-                    currentNode.stop()
-                    self.engine.disconnectNodeOutput(currentNode)
-                    self.engine.detach(currentNode)
-                    self.playerNodes.removeValue(forKey: id)
-                    self.samplePlayers.removeValue(forKey: id)
+                    self.detachPlayerNode(id: id)
                 }
             }
         }
@@ -840,40 +1011,27 @@ final class AudioEngine: @unchecked Sendable {
             engine.disconnectNodeOutput(node)
             engine.detach(node)
         }
-        let ticker = renderTickers.removeValue(forKey: id)
         if let generator = generators.removeValue(forKey: id) {
-            retireGenerator(generator, ticker: ticker)
+            retire([generator, motions.removeValue(forKey: id), renderTickers.removeValue(forKey: id)])
         }
 
         // Sample source
-        if let node = playerNodes.removeValue(forKey: id) {
-            node.stop()
-            engine.disconnectNodeOutput(node)
-            engine.detach(node)
-        }
-        samplePlayers.removeValue(forKey: id)
+        detachPlayerNode(id: id)
     }
 
-    /// Render callbacks hold generators unretained, and AVAudioEngine doesn't
-    /// document that detach() waits out an in-flight render cycle. Dropping
-    /// the last strong reference synchronously after detach therefore races a
-    /// possible use-after-free on the audio thread. Park retired generators
-    /// briefly instead; half a second is orders of magnitude past any render
-    /// cycle.
-    private var retiredGenerators: [any SoundGenerator] = []
-    // The render callback holds its ticker unretained too — parked alongside.
-    private var retiredRenderTickers: [RenderTicker] = []
+    /// Render callbacks hold these objects unretained, and AVAudioEngine
+    /// doesn't document that detach() waits out an in-flight render cycle.
+    /// Dropping the last strong reference synchronously after detach
+    /// therefore races a possible use-after-free on the audio thread. Park
+    /// them briefly instead; half a second is orders of magnitude past any
+    /// render cycle.
+    private var retiredRenderObjects: [[AnyObject?]] = []
 
-    private func retireGenerator(_ generator: any SoundGenerator, ticker: RenderTicker?) {
-        retiredGenerators.append(generator)
-        if let ticker { retiredRenderTickers.append(ticker) }
-        let hasTicker = ticker != nil
+    private func retire(_ objects: [AnyObject?]) {
+        retiredRenderObjects.append(objects)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-            guard let self, !self.retiredGenerators.isEmpty else { return }
-            self.retiredGenerators.removeFirst()
-            if hasTicker, !self.retiredRenderTickers.isEmpty {
-                self.retiredRenderTickers.removeFirst()
-            }
+            guard let self, !self.retiredRenderObjects.isEmpty else { return }
+            self.retiredRenderObjects.removeFirst()
         }
     }
 
@@ -946,7 +1104,9 @@ final class AudioEngine: @unchecked Sendable {
                 binauralFrequency: source.binauralFrequency,
                 toneFrequency: source.toneFrequency,
                 assetID: source.assetID,
-                maskingStrength: source.maskingStrength
+                maskingStrength: source.maskingStrength,
+                character: source.character,
+                motion: source.effectiveMotion
             )
             let hasAttachedNode = sourceNodes[source.id] != nil || playerNodes[source.id] != nil
             // A node holding a pre-invalidation decode is swapped only while
@@ -967,7 +1127,9 @@ final class AudioEngine: @unchecked Sendable {
                           binauralFrequency: desired.binauralFrequency,
                           toneFrequency: desired.toneFrequency,
                           assetID: desired.assetID,
-                          maskingStrength: desired.maskingStrength)
+                          maskingStrength: desired.maskingStrength,
+                          character: desired.character,
+                          motion: desired.motion)
                 continue
             }
             guard current != desired else { continue }
@@ -984,6 +1146,12 @@ final class AudioEngine: @unchecked Sendable {
             if current.maskingStrength != desired.maskingStrength, let strength = desired.maskingStrength {
                 updateMaskingStrength(for: source.id, strength: strength)
             }
+            if current.character != desired.character {
+                updateCharacter(for: source.id, value: desired.character ?? CharacterControl.defaultValue)
+            }
+            if current.motion != desired.motion {
+                updateMotion(for: source.id, value: desired.motion)
+            }
         }
     }
 
@@ -997,10 +1165,79 @@ final class AudioEngine: @unchecked Sendable {
         // configuration on every tick; writing the gain here would jump it
         // to full and the next tick would yank it back.
         guard sourceFadeTimers[id] == nil else { return }
+        let gain = drifted(volume, for: id)
         // Generated sources: atomic store read by the render callback
-        generators[id]?.volume = volume
+        generators[id]?.volume = gain
         // Sample sources: AVAudioPlayerNode.volume is thread-safe
-        playerNodes[id]?.volume = volume
+        playerNodes[id]?.volume = gain
+    }
+
+    // MARK: - Drift
+
+    /// A configured level with the layer's current drift applied. Gains
+    /// outlive the switch until the layer has eased back.
+    private func drifted(_ volume: Float, for id: UUID) -> Float {
+        volume * (driftGains[id] ?? 1)
+    }
+
+    /// Turns the slow wander on or off. Off eases every layer back to its
+    /// configured level, never in a jump: the gains are within
+    /// `LevelDrift.depth` of 1 and the fades own any larger change.
+    func setDriftEnabled(_ enabled: Bool) {
+        assertMainThread()
+        guard enabled != isDriftEnabled else { return }
+        isDriftEnabled = enabled
+        runDrift()
+    }
+
+    /// Moves the levels while something is playing. Paused, the gains stay
+    /// where they are and the timer rests; playing again picks up from there,
+    /// whether that means drifting on or easing back.
+    private func runDrift() {
+        driftTimer?.invalidate()
+        driftTimer = nil
+        guard isPlaying, isDriftEnabled || !driftGains.isEmpty else { return }
+        let started = ProcessInfo.processInfo.systemUptime
+        let from = driftGains
+        let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] timer in
+            guard let self, self.isPlaying else {
+                timer.invalidate()
+                return
+            }
+            let isDone = self.driftStep(elapsed: ProcessInfo.processInfo.systemUptime - started, from: from)
+            if isDone {
+                timer.invalidate()
+                self.driftTimer = nil
+            }
+        }
+        timer.tolerance = 0.03
+        RunLoop.main.add(timer, forMode: .common)
+        driftTimer = timer
+    }
+
+    /// One tick, `elapsed` seconds after the levels in `from`. True once
+    /// Drift is off and every layer is back. Internal for tests.
+    @discardableResult
+    func driftStep(elapsed: TimeInterval, from: [UUID: Float]) -> Bool {
+        // Ease in from (or out to) the configured level over 4 seconds.
+        let ease = Float(min(elapsed / 4, 1))
+        for id in Array(sourceConfigurations.keys) {
+            let target = isDriftEnabled ? LevelDrift.gain(at: elapsed, seed: id) : 1
+            let start = from[id] ?? 1
+            driftGains[id] = start + (target - start) * ease
+            applyDrift(to: id)
+        }
+        if driftGains.count > sourceConfigurations.count {
+            driftGains = driftGains.filter { sourceConfigurations[$0.key] != nil }
+        }
+        guard !isDriftEnabled, ease >= 1 else { return false }
+        driftGains.removeAll()
+        return true
+    }
+
+    private func applyDrift(to id: UUID) {
+        guard isPlaying, sourceFadeTimers[id] == nil, let volume = sourceConfigurations[id]?.volume else { return }
+        setSourceGain(drifted(volume, for: id), for: id)
     }
 
     func updateBinauralParameters(for id: UUID, range: BinauralRange?, frequency: Float?) {
@@ -1062,6 +1299,37 @@ final class AudioEngine: @unchecked Sendable {
         }
     }
 
+    /// Reshapes a synthesized texture in place; the generator glides there.
+    func updateCharacter(for id: UUID, value: Float) {
+        assertMainThread()
+        if var config = sourceConfigurations[id] {
+            config.character = value
+            sourceConfigurations[id] = config
+        }
+        (generators[id] as? TextureGenerator)?.character = value
+    }
+
+    /// What a texture's generator is set to. Internal for tests.
+    func appliedCharacter(for id: UUID) -> Float? {
+        (generators[id] as? TextureGenerator)?.character
+    }
+
+    /// Sends a layer swaying, circling or back to its place. The processor
+    /// glides there and the sound itself plays on.
+    func updateMotion(for id: UUID, value: LayerMotion) {
+        assertMainThread()
+        guard var config = sourceConfigurations[id], config.type.supportsMotion else { return }
+        config.motion = value
+        sourceConfigurations[id] = config
+        motions[id]?.motion = value
+    }
+
+    /// What a layer's processor is set to; nil when it can't move. Internal
+    /// for tests.
+    func appliedMotion(for id: UUID) -> LayerMotion? {
+        motions[id]?.motion
+    }
+
     // MARK: - Per-Source Fade In/Out
 
     /// Applied gain for one source: the player node's volume, or the
@@ -1072,6 +1340,11 @@ final class AudioEngine: @unchecked Sendable {
         } else {
             generators[id]?.volume = gain
         }
+    }
+
+    /// Internal for tests.
+    func appliedGain(for id: UUID) -> Float? {
+        playerNodes[id]?.volume ?? generators[id]?.volume
     }
 
     /// Fades a sample or generator in from 0 to its *configured* volume,
@@ -1091,7 +1364,7 @@ final class AudioEngine: @unchecked Sendable {
                 return
             }
             tick += 1
-            let target = self.sourceConfigurations[id]?.volume
+            let target = self.sourceConfigurations[id].map { self.drifted($0.volume, for: id) }
             if tick >= steps || target == nil {
                 if let target { self.setSourceGain(target, for: id) }
                 timer.invalidate()
@@ -1220,7 +1493,7 @@ final class AudioEngine: @unchecked Sendable {
             guard let self else { return }
             self.pauseAllPlayerNodes()
             self.engine.stop()
-            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            self.deactivateAudioSession()
             // Keep the (paused) Now Playing info so the lock screen can
             // resume; it's only cleared once there's nothing to resume.
             self.markNowPlayingPaused()
@@ -1286,7 +1559,7 @@ final class AudioEngine: @unchecked Sendable {
             // if playback stopped before the fade ran, the 0 sticks. Restore
             // the configured volume unless a fade is actively driving it.
             if sourceFadeTimers[id] == nil, let volume = sourceConfigurations[id]?.volume {
-                node.volume = volume
+                node.volume = drifted(volume, for: id)
             }
             node.play()
         }
@@ -1455,6 +1728,26 @@ final class AudioEngine: @unchecked Sendable {
             return gen
         case .speechMasking:
             return SpeechMaskingGenerator(sampleRate: actualSampleRate)
+        case .greenNoise:
+            return GreenNoiseGenerator(sampleRate: actualSampleRate)
+        case .rainfall:
+            return RainfallGenerator(sampleRate: actualSampleRate)
+        case .surf:
+            return SurfGenerator(sampleRate: actualSampleRate)
+        case .gusts:
+            return GustsGenerator(sampleRate: actualSampleRate)
+        case .fan:
+            return FanGenerator(sampleRate: actualSampleRate)
+        case .airplaneCabin:
+            return AirplaneCabinGenerator(sampleRate: actualSampleRate)
+        case .singingBowls:
+            return SingingBowlsGenerator(sampleRate: actualSampleRate)
+        case .windChimes:
+            return WindChimesGenerator(sampleRate: actualSampleRate)
+        case .glassPad:
+            return GlassPadGenerator(sampleRate: actualSampleRate)
+        case .deepHum:
+            return DeepHumGenerator(sampleRate: actualSampleRate)
         default:
             assertionFailure("Use addSampleSource for non-generated types")
             return WhiteNoiseGenerator(sampleRate: actualSampleRate)
@@ -1519,48 +1812,7 @@ final class AudioEngine: @unchecked Sendable {
         if let cached = cachedArtwork, cached.symbol == symbolName {
             return cached.artwork
         }
-        let size = CGSize(width: 600, height: 600)
-
-        let renderer = UIGraphicsImageRenderer(size: size)
-        let image = renderer.image { ctx in
-            // Background matching the app theme
-            UIColor(red: 0.035, green: 0.036, blue: 0.044, alpha: 1).setFill()
-            ctx.fill(CGRect(origin: .zero, size: size))
-
-            // Subtle radial glow
-            let glowColor = UIColor(red: 0.412, green: 0.498, blue: 0.474, alpha: 0.3)
-            if let gradient = CGGradient(
-                colorsSpace: CGColorSpaceCreateDeviceRGB(),
-                colors: [glowColor.cgColor, UIColor.clear.cgColor] as CFArray,
-                locations: [0, 1]
-            ) {
-                ctx.cgContext.drawRadialGradient(
-                    gradient,
-                    startCenter: CGPoint(x: size.width / 2, y: size.height / 2),
-                    startRadius: 0,
-                    endCenter: CGPoint(x: size.width / 2, y: size.height / 2),
-                    endRadius: size.width * 0.42,
-                    options: []
-                )
-            }
-
-            // SF Symbol
-            let symbolSize: CGFloat = size.width * 0.35
-            let config = UIImage.SymbolConfiguration(pointSize: symbolSize, weight: .medium)
-            guard let symbol = UIImage(systemName: symbolName, withConfiguration: config) else { return }
-            let tinted = symbol.withTintColor(
-                UIColor(red: 0.690, green: 0.760, blue: 0.734, alpha: 1),
-                renderingMode: .alwaysOriginal
-            )
-            let symbolBounds = tinted.size
-            let origin = CGPoint(
-                x: (size.width - symbolBounds.width) / 2,
-                y: (size.height - symbolBounds.height) / 2
-            )
-            tinted.draw(at: origin)
-        }
-
-        let artwork = MPMediaItemArtwork(boundsSize: size) { _ in image }
+        guard let artwork = NowPlayingArtwork.make(symbol: symbolName) else { return nil }
         cachedArtwork = (symbolName, artwork)
         return artwork
     }
@@ -1575,6 +1827,15 @@ final class AudioEngine: @unchecked Sendable {
             info[MPMediaItemPropertyArtwork] = artwork
         }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        setSystemPlaybackState(.playing)
+    }
+
+    /// The Mac has no audio session to read this from, so media keys and
+    /// Control Center rely on being told. iOS works it out and ignores it.
+    private func setSystemPlaybackState(_ state: MPNowPlayingPlaybackState) {
+        #if os(macOS)
+        MPNowPlayingInfoCenter.default().playbackState = state
+        #endif
     }
 
     /// Now Playing for active playback. A mixable session can't own the
@@ -1598,10 +1859,12 @@ final class AudioEngine: @unchecked Sendable {
         guard var info = center.nowPlayingInfo else { return }
         info[MPNowPlayingInfoPropertyPlaybackRate] = 0.0
         center.nowPlayingInfo = info
+        setSystemPlaybackState(.paused)
     }
 
     private func clearNowPlaying() {
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        setSystemPlaybackState(.stopped)
     }
 
     // MARK: - Audio Graph Rebuild & Headphone Detection
@@ -1632,10 +1895,13 @@ final class AudioEngine: @unchecked Sendable {
         generators.removeAll()
         renderTickers.removeAll()
         playerNodes.removeAll()
+        motionUnits.removeAll()
+        motions.removeAll()
         samplePlayers.removeAll()
 
         configureAudioSession()
         resetEngineGraph()
+        refreshMotionOutput()
 
         for (id, config) in configs {
             attachSource(id: id, config: config)
@@ -1646,7 +1912,7 @@ final class AudioEngine: @unchecked Sendable {
         if shouldResumePlayback && !configs.isEmpty {
             do {
                 activateAudioSession()
-                try engine.start()
+                try startEngineIO(engine)
                 noteEngineRunning()
                 isPlaying = true
                 startAllPlayerNodes()
@@ -1672,6 +1938,7 @@ final class AudioEngine: @unchecked Sendable {
         isRebuildingGraph = false
     }
 
+    #if os(iOS)
     nonisolated private static func supportsBinauralPlayback(_ output: AVAudioSessionPortDescription) -> Bool {
         supportsBinauralPlayback(output.portType)
     }
@@ -1706,4 +1973,9 @@ final class AudioEngine: @unchecked Sendable {
     nonisolated private static var privateListeningRouteConnected: Bool {
         AVAudioSession.sharedInstance().currentRoute.outputs.contains { pausesOnRouteLoss($0.portType) }
     }
+    #else
+    nonisolated static var headphonesConnected: Bool {
+        AudioOutputDevice.current?.isPrivateListening ?? false
+    }
+    #endif
 }

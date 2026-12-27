@@ -1,3 +1,4 @@
+#if os(iOS)
 import SwiftUI
 import SwiftData
 import UIKit
@@ -106,3 +107,4 @@ struct ContentView: View {
         .modelContainer(container)
         .environment(UserSoundLibrary(modelContext: ModelContext(container)))
 }
+#endif

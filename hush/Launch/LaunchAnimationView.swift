@@ -1,3 +1,4 @@
+#if os(iOS)
 import Lottie
 import SwiftUI
 import UIKit
@@ -162,3 +163,4 @@ final class LaunchAnimationHostView: UIView {
         onFinished?()
     }
 }
+#endif

@@ -1,3 +1,4 @@
+#if os(iOS)
 import Foundation
 import SwiftUI
 import Testing
@@ -477,3 +478,4 @@ struct LaunchCoordinatorTests {
         )
     }
 }
+#endif

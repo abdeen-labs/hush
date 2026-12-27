@@ -1,3 +1,4 @@
+#if os(iOS)
 import SwiftUI
 
 // Manage mode for the scene list: reorder by drag handle, inline actions,
@@ -160,7 +161,7 @@ struct SceneManageRow: View {
         .background {
             RoundedRectangle(cornerRadius: HushRadius.sm, style: .continuous)
                 // Opaque while lifted: it slides over the rows below it.
-                .fill(isLifted ? HushPalette.surfaceRaised : HushPalette.surface.opacity(0.6))
+                .fill(isLifted ? HushPalette.surfaceRaised : HushPalette.background.opacity(0.62))
                 .overlay(
                     RoundedRectangle(cornerRadius: HushRadius.sm, style: .continuous)
                         .strokeBorder(isLifted ? HushPalette.outlineStrong : HushPalette.outline, lineWidth: 1)
@@ -272,7 +273,7 @@ struct HiddenSceneRow: View {
             Button(action: onShow) {
                 Label("Show", systemImage: "eye")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(HushPalette.accentSoft)
+                    .foregroundStyle(HushPalette.textPrimary)
                     .padding(.horizontal, 14)
                     .frame(minHeight: 44)
                     .background(Capsule().fill(HushPalette.chipMuted))
@@ -287,7 +288,7 @@ struct HiddenSceneRow: View {
         .padding(.vertical, 11)
         .background(
             RoundedRectangle(cornerRadius: HushRadius.sm, style: .continuous)
-                .fill(HushPalette.surface.opacity(0.3))
+                .fill(HushPalette.background.opacity(0.4))
                 .overlay(
                     RoundedRectangle(cornerRadius: HushRadius.sm, style: .continuous)
                         .strokeBorder(HushPalette.outline, lineWidth: 1)
@@ -328,3 +329,4 @@ struct SceneManageMatch: ViewModifier {
         }
     }
 }
+#endif

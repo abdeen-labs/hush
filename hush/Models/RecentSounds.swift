@@ -62,6 +62,11 @@ final class RecentSounds {
         defaults.set(entries, forKey: Self.storageKey)
     }
 
+    func clear() {
+        entries = []
+        defaults.removeObject(forKey: Self.storageKey)
+    }
+
     /// Newest first, de-duplicated, capped at `limit`.
     static func inserting(_ entry: String, into entries: [String]) -> [String] {
         Array(([entry] + entries.filter { $0 != entry }).prefix(limit))

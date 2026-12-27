@@ -5,10 +5,14 @@ Thanks for your interest in contributing! Here's everything you need to get star
 ## Building
 
 1. Clone the repo
-2. Open `hush.xcodeproj` in Xcode 16+
-3. Build for iOS 18+ (simulator or device)
+2. Open `hush.xcodeproj` in Xcode 27 or later
+3. Build the `hush` scheme for iOS 18+ (simulator or device) or macOS 15+
 
-No third-party dependencies — everything builds out of the box.
+The seascape is a Metal shader. If the build can't find the Metal compiler, run `xcodebuild -downloadComponent MetalToolchain`.
+
+Xcode fetches the one dependency, [Lottie](https://github.com/airbnb/lottie-ios), which plays the launch animation on iPhone and iPad.
+
+Set `HUSH_SILENT=1` in the scheme's environment to run a debug build without making a sound.
 
 ## Project Structure
 
@@ -16,12 +20,17 @@ No third-party dependencies — everything builds out of the box.
 hush/
   App/            App entry point
   Audio/          Audio engine, generators, DSP utilities
-    Generators/   Noise generators and sample player
-  Models/         Data models (SoundType, SoundSource, Preset)
+  Seascape/       The painted sea: shader, palettes, and how a mix becomes one
+  Models/         Data models (SoundSource, Preset, imported sounds)
   ViewModels/     PlayerViewModel (central state)
-  Views/          SwiftUI views and theme
-  Utilities/      Constants and configuration
+  Views/          iPhone and iPad screens, shared controls, theme
+  Mac/            The Mac app: window, menu bar panel, menus, settings
+  LiveActivity/   The timer on the Lock Screen and in the Dynamic Island
+  Sharing/        Scene links
+  Intents/        Shortcuts and Siri
+  Launch/         Launch animation (iPhone and iPad)
   Resources/      Bundled sound files
+hushWidgets/      Widget extension: Live Activity, Control Center button
 hushTests/        Unit tests
 ```
 
@@ -41,16 +50,17 @@ hushTests/        Unit tests
 ## Pull Request Checklist
 
 - [ ] Builds without warnings
-- [ ] Existing tests pass
+- [ ] Tests pass on iOS and macOS
 - [ ] New logic has test coverage where practical
 - [ ] VoiceOver labels on new interactive elements
+- [ ] No claims about health, sleep or the brain in anything people read
 - [ ] No new network requests or data collection
 - [ ] Sound assets include license documentation
 
 ## Reporting Bugs
 
 Open an issue with:
-- Device and iOS version
+- Device and system version
 - Audio output (speaker, headphones, Bluetooth)
 - Steps to reproduce
 - What happened vs. what you expected

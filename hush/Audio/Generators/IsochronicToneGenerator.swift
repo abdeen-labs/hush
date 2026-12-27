@@ -2,7 +2,7 @@ import AVFoundation
 import Synchronization
 
 // Isochronic tones: a carrier sine wave amplitude-modulated by a sine envelope
-// at the target brainwave frequency. The raised-cosine envelope reaches full
+// at the pulse rate. The raised-cosine envelope reaches full
 // silence each cycle, so the modulation is physically present in the sound and
 // no headphones are required — works through speakers.
 //

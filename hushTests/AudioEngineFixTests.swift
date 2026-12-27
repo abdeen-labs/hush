@@ -1,4 +1,7 @@
 import AVFoundation
+#if os(macOS)
+import CoreAudio
+#endif
 import Foundation
 import Testing
 @testable import hush
@@ -132,6 +135,7 @@ struct StartPathTests {
     }
 }
 
+#if os(iOS)
 // MARK: - Interruption flags
 
 @MainActor
@@ -190,6 +194,8 @@ struct InterruptionRecoveryTests {
     }
 }
 
+#endif
+
 // MARK: - Remote transport routes through the VM
 
 @MainActor
@@ -239,6 +245,7 @@ struct RemoteTransportRoutingTests {
     }
 }
 
+#if os(iOS)
 // MARK: - Route loss pauses
 
 struct RouteLossTests {
@@ -257,6 +264,30 @@ struct RouteLossTests {
         }
     }
 }
+
+#else
+// MARK: - Mac headphone detection
+
+struct AudioOutputDeviceTests {
+    private let speakerSource: UInt32 = 0x6973_706B // 'ispk'
+    private let headphoneSource: UInt32 = 0x6864_706E // 'hdpn'
+
+    @Test func theHeadphoneJackCounts() {
+        #expect(AudioOutputDevice.isPrivateListening(transport: kAudioDeviceTransportTypeBuiltIn, dataSource: headphoneSource, terminal: 0))
+        #expect(AudioOutputDevice.isPrivateListening(transport: kAudioDeviceTransportTypeBuiltIn, dataSource: 0, terminal: kAudioStreamTerminalTypeHeadphones))
+    }
+
+    @Test func builtInSpeakersAndDisplaysDoNot() {
+        #expect(!AudioOutputDevice.isPrivateListening(transport: kAudioDeviceTransportTypeBuiltIn, dataSource: speakerSource, terminal: kAudioStreamTerminalTypeSpeaker))
+        #expect(!AudioOutputDevice.isPrivateListening(transport: kAudioDeviceTransportTypeHDMI, dataSource: 0, terminal: 0))
+    }
+
+    @Test func bluetoothCountsUnlessItSaysSpeaker() {
+        #expect(AudioOutputDevice.isPrivateListening(transport: kAudioDeviceTransportTypeBluetooth, dataSource: 0, terminal: 0))
+        #expect(!AudioOutputDevice.isPrivateListening(transport: kAudioDeviceTransportTypeBluetooth, dataSource: 0, terminal: kAudioStreamTerminalTypeSpeaker))
+    }
+}
+#endif
 
 // MARK: - Deleted user import and source diffing
 

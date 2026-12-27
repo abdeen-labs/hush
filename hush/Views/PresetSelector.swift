@@ -1,12 +1,7 @@
+#if os(iOS)
 import Accessibility
 import SwiftUI
 import SwiftData
-
-func soundSourceSummary(_ sources: [SoundSource]) -> String {
-    let names = sources.map(\.displayName)
-    if names.count <= 2 { return names.joined(separator: " + ") }
-    return "\(names[0]) + \(names[1]) + \(names.count - 2) more"
-}
 
 struct PresetSelector: View {
     let onSelect: (Preset) -> Void
@@ -20,6 +15,10 @@ struct PresetSelector: View {
     /// Called right after a built-in scene is hidden (before `onDelete`), so
     /// the host can offer Undo.
     var onHide: (Preset) -> Void = { _ in }
+    /// Room at the header's trailing edge for a control the host floats there.
+    var headerTrailingInset: CGFloat = 0
+    /// True while the full-height scene editor covers the player.
+    var isEditorOpen: Binding<Bool> = .constant(false)
 
     @Query(sort: \SavedPreset.createdAt, order: .reverse)
     private var savedPresets: [SavedPreset]
@@ -29,8 +28,10 @@ struct PresetSelector: View {
     @State private var renameTarget: RenameTarget?
     @State private var presetToEdit: Preset?
     @State private var deleteTarget: DeleteTarget?
-    @Namespace private var presetSelection
+    /// Measured, to pick the grid's columns.
+    @State private var gridWidth: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     /// Manage mode: drag handles, inline actions, and the Hidden group.
     @State private var isManaging = false
@@ -103,27 +104,14 @@ struct PresetSelector: View {
         VStack(alignment: .leading, spacing: 12) {
             header
 
-            if !isManaging {
-                Button(action: onRandom) {
-                    presetRow(
-                        icon: "dice.fill",
-                        name: "Random Mix",
-                        detail: "Shuffle a few sounds",
-                        isSelected: false
-                    )
-                }
-                .buttonStyle(HushRowButtonStyle())
-                .accessibilityLabel("Random Mix — shuffles a few sounds")
-                .transition(.opacity)
-            }
-
             VStack(spacing: Self.rowSpacing) {
-                ForEach(Array(entries.enumerated()), id: \.element.preset.id) { index, entry in
-                    if isManaging {
+                if isManaging {
+                    ForEach(Array(entries.enumerated()), id: \.element.preset.id) { index, entry in
                         manageRow(entry, index: index, count: entries.count)
-                    } else {
-                        normalRow(entry)
                     }
+                } else {
+                    posterGrid(entries)
+                        .transition(.opacity)
                 }
             }
             .coordinateSpace(.named(SceneManageRow.coordinateSpace))
@@ -158,6 +146,8 @@ struct PresetSelector: View {
                     .transition(.opacity)
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { gridWidth = $0 }
+        .onChange(of: presetToEdit?.id) { _, id in isEditorOpen.wrappedValue = id != nil }
         // A deleted user scene leaves the stored order once it's gone from
         // the list, so the prune never reshuffles a row that's still showing.
         .onChange(of: savedPresets.map(\.stableID)) { old, new in
@@ -220,7 +210,7 @@ struct PresetSelector: View {
     private var header: some View {
         HStack(spacing: 8) {
             Text("Scenes")
-                .font(.headline)
+                .font(.system(.title2, design: .serif, weight: .semibold))
                 .foregroundStyle(HushPalette.textPrimary)
                 .accessibilityAddTraits(.isHeader)
 
@@ -229,7 +219,7 @@ struct PresetSelector: View {
             Button(action: toggleManaging) {
                 Text(isManaging ? "Done" : "Manage")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(HushPalette.accentSoft)
+                    .foregroundStyle(HushPalette.textPrimary)
                     .padding(.horizontal, 8)
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
@@ -238,6 +228,7 @@ struct PresetSelector: View {
             .accessibilityHint(isManaging ? "Finishes managing scenes" : "Reorder, rename, and hide scenes")
         }
         .padding(.leading, 4)
+        .padding(.trailing, headerTrailingInset)
     }
 
     private func toggleManaging() {
@@ -251,10 +242,31 @@ struct PresetSelector: View {
                  : "Done managing scenes")
     }
 
-    // MARK: - Normal Row
+    // MARK: - Poster Grid
+
+    private func posterGrid(_ entries: [SceneEntry]) -> some View {
+        let isLarge = dynamicTypeSize.isAccessibilitySize
+        let count = SceneGridLayout.columnCount(width: gridWidth, isAccessibilitySize: isLarge)
+        let height = SceneGridLayout.cardHeight(width: gridWidth, columns: count, isAccessibilitySize: isLarge)
+        let columns = Array(
+            repeating: GridItem(.flexible(), spacing: SceneGridLayout.spacing, alignment: .top),
+            count: count
+        )
+        return LazyVGrid(columns: columns, spacing: SceneGridLayout.spacing) {
+            Button(action: onRandom) {
+                RandomMixCard(height: height)
+            }
+            .buttonStyle(SceneCardButtonStyle())
+            .accessibilityLabel("Random Mix — shuffles a few sounds")
+
+            ForEach(entries, id: \.preset.id) { entry in
+                sceneCard(entry, height: height)
+            }
+        }
+    }
 
     @ViewBuilder
-    private func normalRow(_ entry: SceneEntry) -> some View {
+    private func sceneCard(_ entry: SceneEntry, height: CGFloat) -> some View {
         let preset = entry.preset
         let saved = entry.saved
         let selected = selectedPreset?.id == preset.id
@@ -262,44 +274,49 @@ struct PresetSelector: View {
         let summary = presetSummary(preset)
 
         Button { onSelect(preset) } label: {
-            presetRow(
-                icon: preset.icon,
-                name: preset.name,
-                detail: summary,
+            SceneCard(
+                preset: preset,
+                summary: summary,
                 isSelected: selected,
-                reservesMenuSpace: true
+                isPlaying: isPlaying && selected,
+                height: height
             )
+            .animation(reduceMotion ? nil : HushMotion.standard, value: selected)
         }
-        .buttonStyle(HushRowButtonStyle())
+        .buttonStyle(SceneCardButtonStyle())
         .accessibilityLabel("\(preset.name). \(summary)")
         .accessibilityHint(selected && isPlaying ? "Currently playing" : "Plays this scene")
         .accessibilityAddTraits(selected ? .isSelected : [])
+        // The scene first, then the menu drawn over its corner.
+        .accessibilitySortPriority(1)
         // Same actions as the visible menu and the long-press menu,
         // reachable from the VoiceOver rotor.
         .accessibilityAction(named: "Edit Sounds") { presetToEdit = preset }
         .accessibilityAction(named: "Rename") { beginRename(preset: preset, saved: saved) }
         .accessibilityAction(named: target.kind.actionTitle) { performAction(target) }
-        // Lift the row as the rounded card it is; without this the
-        // long-press preview was a sharp-cornered rectangle.
-        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: HushRadius.sm, style: .continuous))
+        // Lift the poster with its own corners in the long-press preview.
+        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: HushRadius.lg, style: .continuous))
         .contextMenu {
             sceneActions(preset: preset, saved: saved, target: target)
         }
         // Visible entry point for the same actions — the long-press
         // menu alone gave no on-screen hint they existed.
-        .overlay(alignment: .trailing) {
+        .overlay(alignment: .topTrailing) {
             Menu {
                 sceneActions(preset: preset, saved: saved, target: target)
             } label: {
                 Image(systemName: "ellipsis")
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(HushPalette.textSecondary)
-                    .frame(width: 44, height: 44)
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(HushPalette.textPrimary)
+                    .frame(width: 30, height: 30)
+                    .background(HushPalette.background.opacity(0.28), in: Circle())
+                    .frame(width: 48, height: 48)
                     .contentShape(Rectangle())
             }
-            .padding(.trailing, 4)
+            .padding(4)
             .accessibilityLabel("More actions for \(preset.name)")
         }
+        .accessibilityElement(children: .contain)
     }
 
     // MARK: - Manage Mode
@@ -524,6 +541,7 @@ struct PresetSelector: View {
         } label: {
             Label("Rename", systemImage: "pencil")
         }
+        SceneShareLink(scene: preset)
         switch target.kind {
         case .hideBuiltIn:
             // Non-destructive (Undo toast, and Settings can show it again) —
@@ -622,81 +640,8 @@ struct PresetSelector: View {
         onDelete(target.preset)
     }
 
-    // MARK: - Row
-
-    /// `reservesMenuSpace` leaves room at the trailing edge for the "…" menu
-    /// the scene rows overlay on top of the row button.
-    private func presetRow(icon: String, name: String, detail: String, isSelected: Bool,
-                           reservesMenuSpace: Bool = false) -> some View {
-        HStack(spacing: 14) {
-            Image(systemName: icon)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(isSelected ? HushPalette.onAccent : HushPalette.textPrimary)
-                .frame(width: 40, height: 40)
-                .background(
-                    Circle()
-                        .fill(isSelected ? HushPalette.accent : HushPalette.surfaceRaised)
-                )
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(name)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(HushPalette.textPrimary)
-
-                Text(detail)
-                    .font(.caption)
-                    .foregroundStyle(HushPalette.textSecondary)
-            }
-
-            Spacer()
-
-            Image(systemName: isSelected ? "checkmark.circle.fill" : "play.circle")
-                .font(.body)
-                .foregroundStyle(isSelected ? HushPalette.accent : HushPalette.textSecondary)
-                .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
-        }
-        .padding(.horizontal, 16)
-        .padding(.trailing, reservesMenuSpace ? 40 : 0)
-        .padding(.vertical, 13)
-        .background {
-            ZStack {
-                // Base fill — present on every row.
-                RoundedRectangle(cornerRadius: HushRadius.sm, style: .continuous)
-                    .fill(HushPalette.surface.opacity(0.6))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: HushRadius.sm, style: .continuous)
-                            .strokeBorder(HushPalette.outline, lineWidth: 1)
-                    )
-
-                // Selection highlight — slides between rows via
-                // matchedGeometryEffect when the user picks a new scene.
-                // Reduce-motion users get a plain fade: we skip the matched
-                // effect entirely so SwiftUI falls back to independent
-                // insertion/removal per row.
-                if isSelected {
-                    selectionHighlight(inMatchedContext: !reduceMotion)
-                }
-            }
-        }
-    }
-
     private func presetSummary(_ preset: Preset) -> String {
         soundSourceSummary(preset.sources)
-    }
-
-    @ViewBuilder
-    private func selectionHighlight(inMatchedContext: Bool) -> some View {
-        let shape = RoundedRectangle(cornerRadius: HushRadius.sm, style: .continuous)
-            .fill(HushPalette.surfaceRaised.opacity(0.7))
-            .overlay(
-                RoundedRectangle(cornerRadius: HushRadius.sm, style: .continuous)
-                    .strokeBorder(HushPalette.outlineStrong, lineWidth: 1)
-            )
-        if inMatchedContext {
-            shape.matchedGeometryEffect(id: "presetHighlight", in: presetSelection)
-        } else {
-            shape.transition(.opacity)
-        }
     }
 }
 
@@ -815,8 +760,8 @@ private struct RenamePresetSheet: View {
                         .foregroundStyle(HushPalette.textSecondary)
                         .textCase(.uppercase)
 
-                    TextField("Preset name", text: $name)
-                        .font(.title3.weight(.semibold))
+                    TextField("Scene name", text: $name)
+                        .font(.body)
                         .foregroundStyle(HushPalette.textPrimary)
                         .textFieldStyle(.plain)
                         .submitLabel(.done)
@@ -866,3 +811,4 @@ private struct RenamePresetSheet: View {
         onSave(trimmedName)
     }
 }
+#endif

@@ -3,7 +3,7 @@ import Synchronization
 
 // Binaural beats: two sine oscillators at slightly different frequencies,
 // one per stereo channel. Headphones required — no channel crosstalk allowed.
-// Carrier: 200-400 Hz. Difference frequency determines brainwave target.
+// Carrier: 200-400 Hz. The difference between them is the beat.
 //
 // Overrides generateStereo to produce different content per channel.
 // generateMono outputs the carrier only (binaural effect requires stereo).

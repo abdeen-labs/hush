@@ -15,13 +15,22 @@ struct SoundSource: Identifiable, Codable, Hashable {
     // Speech masking strength (0.0 = flat pink noise, 1.0 = full speech-band emphasis)
     var maskingStrength: Float?
 
+    // Synthesized textures: 0...1, meaning per `SoundType.characterControl`.
+    // Nil (every layer saved before textures existed) plays as the default.
+    var character: Float?
+
+    // How the layer moves around the listener. Nil (and every older layer)
+    // stays put. Read `effectiveMotion`, which knows what can move.
+    var motion: LayerMotion?
+
     // Asset-based sample: references a SoundAsset by its ID
     var assetID: String?
 
     init(type: SoundType, volume: Float = 0.7,
          binauralRange: BinauralRange? = nil, binauralFrequency: Float? = nil,
          toneFrequency: Float? = nil, assetID: String? = nil,
-         maskingStrength: Float? = nil) {
+         maskingStrength: Float? = nil, character: Float? = nil,
+         motion: LayerMotion? = nil) {
         self.type = type
         self.volume = volume
         self.binauralRange = binauralRange
@@ -29,6 +38,8 @@ struct SoundSource: Identifiable, Codable, Hashable {
         self.toneFrequency = toneFrequency
         self.assetID = assetID
         self.maskingStrength = maskingStrength
+        self.character = character
+        self.motion = motion
     }
 
     /// Convenience initializer from a SoundAsset
@@ -45,6 +56,12 @@ struct SoundSource: Identifiable, Codable, Hashable {
         return nil
     }
 
+    /// The motion to play and show. A file that asks for one on a sound that
+    /// can't move is ignored.
+    var effectiveMotion: LayerMotion {
+        type.supportsMotion ? motion ?? .still : .still
+    }
+
     /// Display name: uses asset name if available, else the type rawValue
     var displayName: String {
         resolvedAsset?.displayName ?? type.rawValue
@@ -59,7 +76,7 @@ struct SoundSource: Identifiable, Codable, Hashable {
     // payloads that still carry the key decode fine (unknown keys are
     // ignored).
     enum CodingKeys: String, CodingKey {
-        case id, type, volume, binauralRange, binauralFrequency, toneFrequency, assetID, maskingStrength
+        case id, type, volume, binauralRange, binauralFrequency, toneFrequency, assetID, maskingStrength, character, motion
     }
 }
 
@@ -87,6 +104,8 @@ extension SoundSource {
             && close(binauralFrequency, other.binauralFrequency)
             && close(toneFrequency, other.toneFrequency)
             && close(maskingStrength, other.maskingStrength)
+            && effectiveMotion == other.effectiveMotion
+            && close(character ?? CharacterControl.defaultValue, other.character ?? CharacterControl.defaultValue)
     }
 
     /// Order-insensitive layer comparison of two mixes.
@@ -101,4 +120,11 @@ extension SoundSource {
         }
         return true
     }
+}
+
+/// "Brown Noise + Calming Rain", or "Rain + Wind + 2 more".
+func soundSourceSummary(_ sources: [SoundSource]) -> String {
+    let names = sources.map(\.displayName)
+    if names.count <= 2 { return names.joined(separator: " + ") }
+    return "\(names[0]) + \(names[1]) + \(names.count - 2) more"
 }

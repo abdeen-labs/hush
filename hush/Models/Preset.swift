@@ -95,8 +95,8 @@ struct Preset: Identifiable, Codable {
         ),
         Preset(
             id: stableID("9C4DFB9E-B150-4F11-90A1-7397A6E46ECC"),
-            name: "Gamma Focus",
-            icon: "bolt.trianglebadge.exclamationmark.fill",
+            name: "Pulse",
+            icon: "circle.circle",
             sources: [
                 SoundSource(type: .isochronicTones, volume: 0.35,
                             binauralRange: .gamma, binauralFrequency: 40),
@@ -146,6 +146,59 @@ struct Preset: Identifiable, Codable {
                 makeSource("sample.fire.crackling", volume: 1.0),
                 makeSource("moodist.rain.window", volume: 0.85),
                 makeSource("moodist.things.clock", volume: 0.6),
+            ].compactMap { $0 },
+            isBuiltIn: true
+        ),
+        Preset(
+            id: stableID("E84F4F0A-7373-426E-BEDD-7D0F2C2A97B8"),
+            name: "Night Flight",
+            icon: "airplane.departure",
+            sources: [
+                SoundSource(type: .airplaneCabin, volume: 0.7, character: 0.5),
+                SoundSource(type: .deepHum, volume: 0.26, character: 0.4),
+                SoundSource(type: .brownNoise, volume: 0.08)
+            ],
+            isBuiltIn: true
+        ),
+        Preset(
+            id: stableID("7DA8B6ED-88E6-49E8-A892-8A0F40256B52"),
+            name: "Lagoon",
+            icon: "water.waves",
+            sources: [
+                SoundSource(type: .surf, volume: 0.6, character: 0.25),
+                SoundSource(type: .glassPad, volume: 0.25, character: 0.4),
+                SoundSource(type: .windChimes, volume: 0.65, character: 0.3, motion: .orbit)
+            ],
+            isBuiltIn: true
+        ),
+        Preset(
+            id: stableID("F866CBB8-1C67-4D02-BC24-5D02E7D9EA16"),
+            name: "Temple Rain",
+            icon: "building.columns.fill",
+            sources: [
+                SoundSource(type: .rainfall, volume: 0.45, character: 0.35),
+                SoundSource(type: .singingBowls, volume: 0.6, character: 0.35)
+            ],
+            isBuiltIn: true
+        ),
+        Preset(
+            id: stableID("14268A43-2EA7-4851-A75C-094BB06173B8"),
+            name: "Lake House",
+            icon: "house.lodge.fill",
+            sources: [
+                makeSource("sample.water.lake-shore", volume: 1.0),
+                makeSource("sample.fire.crackling", volume: 0.7),
+                makeSource("sample.animals.cicadas", volume: 0.3),
+            ].compactMap { $0 },
+            isBuiltIn: true
+        ),
+        Preset(
+            id: stableID("E65936E2-4E73-43C7-87F4-83160E32B928"),
+            name: "Road Trip",
+            icon: "car.fill",
+            sources: [
+                makeSource("sample.transport.car-cabin", volume: 1.0),
+                makeSource("moodist.rain.light", volume: 0.5),
             ].compactMap { $0 },
             isBuiltIn: true
         ),

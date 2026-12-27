@@ -5,8 +5,7 @@ import Synchronization
 // before reaching the ear. Physical superposition creates amplitude modulation at
 // the difference frequency via constructive/destructive interference.
 //
-// No headphones required — works through speakers. Produces stronger cortical
-// auditory steady-state responses (ASSR) than binaural beats.
+// No headphones required: works through speakers.
 //
 // Output is mono (identical both channels).
 final class MonauralBeatGenerator: SoundGenerator, @unchecked Sendable {

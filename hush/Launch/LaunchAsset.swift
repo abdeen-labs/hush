@@ -1,3 +1,4 @@
+#if os(iOS)
 import Foundation
 import UIKit
 
@@ -75,3 +76,4 @@ enum LaunchAsset {
             ?? bundle.url(forResource: name, withExtension: "json")
     }
 }
+#endif

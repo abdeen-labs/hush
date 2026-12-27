@@ -1,3 +1,4 @@
+#if os(iOS)
 import SwiftUI
 
 /// Window root: the app's real first screen with the launch overlay stacked on
@@ -12,6 +13,7 @@ struct RootView: View {
 
     @Environment(LaunchCoordinator.self) private var launch
     @Environment(\.colorScheme) private var systemColorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("appearance") private var appearanceRaw: String = Appearance.system.rawValue
 
     private var appearancePreference: Appearance {
@@ -30,8 +32,11 @@ struct RootView: View {
                         preference: appearancePreference,
                         systemIsDark: systemColorScheme == .dark
                     )
+                    .transition(.opacity)
                 }
             }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.35), value: launch.isOverlayPresented)
+            .opensSceneLinks(in: player, isReady: !launch.isOverlayPresented)
     }
 }
 
@@ -71,3 +76,4 @@ private struct LaunchOverlay: View {
         .transaction { $0.animation = nil }
     }
 }
+#endif

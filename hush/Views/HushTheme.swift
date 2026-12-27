@@ -1,8 +1,12 @@
 import SwiftUI
+#if os(macOS)
+import AppKit
+#else
 import UIKit
+#endif
 
 /// Dynamic palette tokens. Each color resolves at render time against the
-/// active UITraitCollection, so flipping `preferredColorScheme` (or the
+/// active appearance, so flipping `preferredColorScheme` (or the
 /// system appearance) swaps both modes without any view-level branching.
 ///
 /// Dark is the authored baseline — values track the pre-light-mode palette
@@ -90,9 +94,15 @@ enum HushPalette {
     static let onAccent = Color.black
 
     private static func dynamic(dark: Color, light: Color) -> Color {
+        #if os(macOS)
+        Color(NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(dark) : NSColor(light)
+        })
+        #else
         Color(UIColor { trait in
             trait.userInterfaceStyle == .dark ? UIColor(dark) : UIColor(light)
         })
+        #endif
     }
 }
 

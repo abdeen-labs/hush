@@ -4,47 +4,54 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Hush is a native iOS focus sounds app built with SwiftUI and AVFoundation. It mixes real-time DSP noise generators, brainwave entrainment (binaural/isochronic/monaural beats), and 80+ looping ambient sound samples into a layered soundscape with up to 6 simultaneous sources.
+Hush is a focus sounds app for iPhone, iPad and Mac, built with SwiftUI and AVFoundation. It mixes live-synthesized noise, textures, beats and tones with 90+ looping recordings, up to 6 layers at once, and paints the mix as a living sea: the moon rises when it plays and sets as a timer runs out.
 
 ## Build & Test
 
-- Open `hush.xcodeproj` in Xcode 16+ and build for **iOS 18+**.
-- Tests run in CI via GitHub Actions on `xcode-27` with the `hush` scheme targeting iOS Simulator.
+- Xcode 27+, one multiplatform target `hush` (scheme `hush`): **iOS 18+** and native **macOS 15+**. `hushWidgets` is an iOS-only widget extension embedded in it.
+- The project is folder-synced JSON (`hush.xcodeproj/project.xcproj`): new files join the target by being in the folder. Files `hushWidgets` shares with the app are listed there as membership exceptions.
+- Run the tests for **both** platforms; many are gated with `#if os(...)`. CI does the same on `xcode-27`.
+- Set `HUSH_SILENT=1` (for tests, `TEST_RUNNER_HUSH_SILENT=1`) to mute debug builds. The Mac tests run inside the real app and would otherwise play out loud.
+- `TEST_RUNNER_HUSH_RENDER=1` also runs `MacRenderTests`, which attach pictures of the Mac app to the test results.
 
 ## Architecture
 
 ### Audio Pipeline
 
-`AudioEngine` (singleton) owns the `AVAudioEngine` graph. Two playback paths:
+`AudioEngine.shared` owns the `AVAudioEngine` graph. Two playback paths:
 
-1. **Generated sources** — Real-time DSP via `AVAudioSourceNode` render callbacks. Each generator conforms to the `SoundGenerator` protocol (`generateMono`/`generateStereo`). Generators live in `Audio/Generators/` (white/pink/brown/gray noise, speech masking, binaural beats, isochronic tones, monaural beats, pure tone, drone).
-2. **Sample sources** — `AVAudioPlayerNode` with looping `AVAudioPCMBuffer`. Buffers are lazy-loaded on a background queue and cached in an `NSCache` (200MB limit). `SampleLoopPlayer` handles file loading and sample-rate conversion.
+1. **Generated sources**: real-time DSP in `AVAudioSourceNode` render callbacks. Each generator conforms to `SoundGenerator` (`generateMono`/`generateStereo`) and lives in `Audio/Generators/`. Textures (rainfall, surf, gusts, fan, cabin, bowls, chimes, green noise, glass pad, deep hum) subclass `TextureGenerator`, which renders in 32-sample blocks and has one `character` control, 0...1.
+2. **Recorded sources**: `AVAudioPlayerNode` with a looping `AVAudioPCMBuffer`, then `MotionAudioUnit`, then the mixer. Buffers load on a background queue and are cached in an `NSCache` (200 MB). `SampleLoopPlayer` handles loading and sample-rate conversion.
 
-All audio-thread code is `nonisolated` and `Sendable`; generator references are passed to render callbacks via `Unmanaged` to avoid ARC on the real-time thread. Volume fading uses `mixerNode.outputVolume` (never in render callbacks).
+Audio-thread code is `nonisolated` and must not allocate, lock or retain. Render callbacks reach their objects through `Unmanaged`; objects removed from the graph are parked briefly in `retiredRenderObjects`, because a render cycle may still be using them. Volume fades use `mixerNode.outputVolume`, never the callbacks.
+
+- **Motion** (`LayerMotionProcessor`): sway or orbit per layer. Generated layers run it in their callback, recorded ones in the audio unit, which stays in the chain even when still because rewiring a playing graph clicks.
+- **Drift** (`LevelDrift`): slow wandering of each layer's level.
+- `AudioOutputMonitor` is the Mac's stand-in for iOS audio session route changes.
 
 ### DSP Utilities
 
-- `AudioRNG` — fast PRNG for noise generators (xorshift32)
-- `DCBlockingFilter` — removes DC offset from brown noise output
-- `PinkNoiseCore` — shared Kellet pink-noise IIR (pink noise + speech masking)
-- `VolumeRamp` (in SoundGenerator.swift) — per-buffer gain ramp all generators use to avoid zipper noise; the atomic volume is the target, not the applied gain
+`AudioRNG` (xorshift32), `DCBlockingFilter`, `PinkNoiseCore`, `VolumeRamp` (per-buffer gain ramp; the atomic volume is the target, not the applied gain), `StateVariableFilter`, `ResonantBank`, `SlowRandom`, `ToneBank`.
 
 ### Data Model
 
-- `SoundType` (enum) — all generator types + legacy sample types + `sampleAsset` for registry-based sounds
-- `SoundSource` — identifiable, codable model for one active sound layer (type, volume, parameters, optional asset ID)
-- `SoundAsset` / `SoundAssetRegistry` — static registry of all bundled ambient sound files with metadata (category, display name, icon)
-- `Preset` — built-in and user-saved (via SwiftData `SavedPreset`) sound combinations
+- `SoundType`: generated types, legacy sample types, and `sampleAsset` for registry sounds. `brainSounds` and `liveSounds` are the picker's two generated sections.
+- `SoundSource`: one layer (type, volume, tone/beat/masking/character settings, motion, optional asset ID). New fields must be optional, so saved scenes keep decoding, and must be added to `SceneLink` to travel in shared links.
+- `SoundAssetRegistry`: bundled recordings. `UserSoundLibrary`: imported ones, IDs prefixed `user.`.
+- `Preset`: built-in scenes and saved ones (SwiftData `SavedPreset`). Built-ins can be renamed, hidden, reordered and overridden by an edited copy with the same stable ID.
 
 ### App Layer
 
-- `PlayerViewModel` (`@Observable`, `@MainActor`) — central state: active sources, playback, preset management, focus timer with fade-out, session persistence via `UserDefaults`, Control Center/lock screen integration via `MPRemoteCommandCenter`
-- Views follow MVVM: `PlayerView`, `MixerView`, `PresetSelector`, `TimerView`, `SettingsView`, `OnboardingView`
-- Theme constants in `HushTheme`
+- `PlayerViewModel` (`@Observable`, main actor): active layers, playback, scenes, timer, session, Now Playing.
+- `Seascape/`: `SeascapeState` reads a mix into a mood and weather; `Seascape.metal` draws it from one animatable vector (the field order is shared). `MixSeascape` is the live one, `SceneArt` the still.
+- `Views/`: iPhone and iPad screens (`Views/Player/` is the home screen), shared controls and `HushTheme`. `Mac/`: the Mac app, around `MacModel` and `MacSceneStore`. Shared components must work on both.
+- `Intents/`, `LiveActivity/`, `Sharing/`: Shortcuts, the timer's Live Activity, scene links. Links are `https://hush.abdeen.dev/scene#...` and `hush://scene?...`; anything read from one is untrusted.
 
 ### Key Constraints
 
-- `AudioEngine` asserts main thread for all public API calls (`assertMainThread`)
-- Binaural beats require headphones; the engine auto-pauses and warns on disconnect
-- Legacy `SoundType` cases (rain, ocean, etc.) are kept for backward compatibility with saved presets; they map to `SoundAssetRegistry` assets via `defaultAssetID`
-- Sound files are bundled mp3s under `Resources/MoodistSounds/` (organized by category)
+- `AudioEngine` asserts the main thread for all public API (`assertMainThread`).
+- Binaural beats need headphones; the engine pauses and warns when they disconnect. They can't have motion, which would mix the two ears.
+- Never remove a `SoundType` case or change its raw value, a `TonePreset`/`BinauralRange` value, an asset ID or a built-in scene's UUID: saved scenes depend on them.
+- No claims about health, sleep, focus or the brain in anything people read. "Brain Sounds" is only a section name.
+- No stylized wordmarks or letter icons; the mark is the moon over waves.
+- Every recording needs its source and license in `Resources/LICENSE-THIRD-PARTY.txt`.

@@ -83,7 +83,7 @@ final class AudioFilePreviewPlayback: SoundPreviewPlayback {
         player.volume = 0
         player.currentTime = 0
         guard player.prepareToPlay(), player.play() else { return false }
-        player.setVolume(volume, fadeDuration: fadeIn)
+        player.setVolume(AudioEngine.isSilent ? 0 : volume, fadeDuration: fadeIn)
         return true
     }
 

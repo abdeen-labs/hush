@@ -1,3 +1,4 @@
+#if os(iOS)
 import SwiftUI
 import SwiftData
 
@@ -6,7 +7,7 @@ struct EditPresetSheet: View {
     let onSave: (Preset, [SoundSource]) -> Void
 
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var sources: [SoundSource]
@@ -24,48 +25,48 @@ struct EditPresetSheet: View {
         sources != preset.sources
     }
 
+    private var isFull: Bool {
+        sources.count >= AudioConstants.maxSimultaneousSources
+    }
+
+    private var palette: SeascapePalette {
+        .palette(for: SeascapeState.mood(for: sources), isDark: colorScheme == .dark)
+    }
+
+    private func change(_ edit: () -> Void) {
+        withAnimation(reduceMotion ? nil : HushMotion.standard, edit)
+    }
+
     var body: some View {
         NavigationStack {
-            ZStack {
-                HushBackdrop()
+            ScrollView {
+                VStack(spacing: 12) {
+                    portrait
+                        .padding(.bottom, 8)
 
-                ScrollView(showsIndicators: false) {
-                    VStack(spacing: 14) {
-                        ForEach(sources) { source in
-                            EditSourceRow(source: source, sources: $sources)
-                        }
-
-                        if sources.count < AudioConstants.maxSimultaneousSources {
-                            Button { showAddSound = true } label: {
-                                HStack(spacing: 10) {
-                                    Image(systemName: "plus")
-                                        .font(.subheadline.weight(.bold))
-                                    Text("Add sound")
-                                        .font(.subheadline.weight(.semibold))
-                                }
-                                .foregroundStyle(HushPalette.textPrimary)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 16)
-                                .background(
-                                    RoundedRectangle(cornerRadius: HushRadius.md, style: .continuous)
-                                        .fill(HushPalette.surfaceRaised.opacity(0.76))
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: HushRadius.md, style: .continuous)
-                                                .strokeBorder(HushPalette.outline, style: StrokeStyle(lineWidth: 1, dash: [7, 7]))
-                                        )
-                                )
-                            }
-                            .buttonStyle(HushPressButtonStyle())
+                    ForEach($sources) { $source in
+                        EditSourceRow(source: $source, tint: palette.faderTint) {
+                            change { sources.removeAll { $0.id == source.id } }
                         }
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.top, 16)
-                    .padding(.bottom, 28)
-                    .frame(maxWidth: sizeClass == .regular ? 600 : .infinity)
-                    .frame(maxWidth: .infinity)
+
+                    if isFull {
+                        Text("Mix is full: \(sources.count) of \(AudioConstants.maxSimultaneousSources) sounds")
+                            .font(.footnote)
+                            .foregroundStyle(HushPalette.textSecondary)
+                            .padding(.vertical, 12)
+                    } else {
+                        addButton
+                    }
                 }
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
+                .padding(.bottom, 28)
+                .frame(maxWidth: 600)
+                .frame(maxWidth: .infinity)
             }
-            .navigationTitle("Edit \(preset.name)")
+            .background(SheetBackdrop())
+            .navigationTitle("Edit Scene")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -94,161 +95,140 @@ struct EditPresetSheet: View {
                         dismiss()
                     }
                     .fontWeight(.semibold)
-                    .foregroundStyle(HushPalette.accentSoft)
+                    .foregroundStyle(sources.isEmpty ? HushPalette.textMuted : HushPalette.textPrimary)
                     .disabled(sources.isEmpty)
                 }
             }
         }
+        .environment(\.seascapeMood, SeascapeState.mood(for: sources))
         .tint(HushPalette.accentSoft)
         // Swipe-down would silently drop edits; Cancel asks first instead.
         .interactiveDismissDisabled(hasChanges)
         .sheet(isPresented: $showAddSound) {
             SoundPickerGrid(activeSources: sources) { type in
-                var source = SoundSource(type: type, volume: 0.5)
+                var source = SoundSource(type: type, volume: AudioConstants.defaultSourceVolume)
                 if type == .pureTone || type == .drone {
                     source.toneFrequency = TonePreset.hz432.frequency
                 }
-                if reduceMotion {
-                    sources.append(source)
-                } else {
-                    withAnimation(HushMotion.standard) { sources.append(source) }
-                }
+                change { sources.append(source) }
             } onSelectAsset: { asset in
-                let source = SoundSource(asset: asset, volume: 0.5)
-                if reduceMotion {
-                    sources.append(source)
-                } else {
-                    withAnimation(HushMotion.standard) { sources.append(source) }
-                }
+                change { sources.append(SoundSource(asset: asset, volume: AudioConstants.defaultSourceVolume)) }
+            } onRemove: { source in
+                change { sources.removeAll { $0.id == source.id } }
             }
-            .presentationDetents([.medium, .large])
+            .presentationDetents([.large])
             .presentationDragIndicator(.visible)
         }
+    }
+
+    /// The scene as it looks with these layers, changing as they do.
+    private var portrait: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(preset.name)
+                .font(.system(.title, design: .serif).weight(.semibold))
+                .foregroundStyle(HushPalette.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+            Text(sources.isEmpty ? "No sounds" : "\(sources.count) sound\(sources.count == 1 ? "" : "s")")
+                .font(.subheadline)
+                .foregroundStyle(HushPalette.textPrimary.opacity(0.78))
+                .contentTransition(.numericText())
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(18)
+        .padding(.top, 92)
+        .background {
+            SceneArt(sources: sources, id: preset.id, horizon: 0.42)
+                .animation(reduceMotion ? .easeInOut(duration: 0.2) : .smooth(duration: 0.8), value: sources)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: HushRadius.lg, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+
+    private var addButton: some View {
+        Button { showAddSound = true } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "plus")
+                    .font(.subheadline.weight(.bold))
+                Text("Add Sounds")
+                    .font(.subheadline.weight(.semibold))
+            }
+            .foregroundStyle(HushPalette.textPrimary)
+            .frame(maxWidth: .infinity, minHeight: 52)
+            .background(
+                RoundedRectangle(cornerRadius: 26, style: .continuous)
+                    .strokeBorder(HushPalette.outlineStrong, style: StrokeStyle(lineWidth: 1, dash: [5, 5]))
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(HushPressButtonStyle())
     }
 }
 
 // MARK: - Source Row (local editing, no engine interaction)
 
 private struct EditSourceRow: View {
-    let source: SoundSource
-    @Binding var sources: [SoundSource]
-    @State private var volume: Float
-    @State private var maskingStrength: Float
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    init(source: SoundSource, sources: Binding<[SoundSource]>) {
-        self.source = source
-        self._sources = sources
-        _volume = State(initialValue: source.volume)
-        _maskingStrength = State(initialValue: source.maskingStrength ?? 0.5)
-    }
+    @Binding var source: SoundSource
+    let tint: Color
+    let onRemove: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 12) {
-                // Identity block: one VoiceOver stop for name + subtitle +
-                // level, matching SourceRow in MixerView. Scoped so the
-                // Remove button stays its own element.
-                HStack(spacing: 12) {
-                    ZStack {
-                        Circle()
-                            .fill(HushPalette.raisedFill)
-                            .frame(width: 42, height: 42)
-                        Image(systemName: source.displayIcon)
-                            .font(.headline)
-                            .foregroundStyle(HushPalette.textPrimary)
-                    }
-
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(source.displayName)
-                            .font(.headline)
-                            .foregroundStyle(HushPalette.textPrimary)
-                        Text(source.subtitle)
-                            .font(.caption)
-                            .foregroundStyle(HushPalette.textSecondary)
-                    }
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityValue("\(Int(volume * 100)) percent")
-
-                Spacer()
-
-                Text("\(Int(volume * 100))%")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(HushPalette.textSecondary)
-                    .monospacedDigit()
-                    .accessibilityHidden(true)
-
-                Button {
-                    if reduceMotion {
-                        sources.removeAll { $0.id == source.id }
-                    } else {
-                        withAnimation(HushMotion.standard) {
-                            sources.removeAll { $0.id == source.id }
-                        }
-                    }
-                } label: {
+        VStack(alignment: .leading, spacing: 10) {
+            LevelFader(
+                title: source.displayName,
+                icon: source.displayIcon,
+                level: $source.volume,
+                tint: tint,
+                trailingInset: 52
+            )
+            .overlay(alignment: .trailing) {
+                Button(action: onRemove) {
                     Image(systemName: "xmark")
                         .font(.caption.weight(.bold))
+                        .foregroundStyle(HushPalette.textPrimary.opacity(0.75))
+                        .frame(width: 48)
+                        .frame(minHeight: 44, maxHeight: .infinity)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(HushCircleButtonStyle())
+                .buttonStyle(HushPressButtonStyle())
                 .accessibilityLabel("Remove \(source.displayName)")
             }
 
-            Slider(value: $volume, in: 0...1)
-                .tint(HushPalette.accentSoft)
-                .accessibilityLabel("\(source.displayName) volume")
-                .accessibilityValue("\(Int(volume * 100)) percent")
-                .sensoryFeedback(.selection, trigger: Int(volume * 10))
-                .onChange(of: volume) {
-                    guard volume != source.volume else { return }
-                    if let idx = sources.firstIndex(where: { $0.id == source.id }) {
-                        sources[idx].volume = volume
+            Group {
+                switch source.type {
+                case .pureTone, .drone:
+                    ToneFrequencyPicker(selected: source.toneFrequency) { source.toneFrequency = $0 }
+                case .binauralBeats, .isochronicTones, .monauralBeats:
+                    BinauralRangePicker(selected: source.binauralRange) { range in
+                        source.binauralRange = range
+                        source.binauralFrequency = range.defaultFrequency
+                    }
+                case .speechMasking:
+                    MaskingStrengthSlider(strength: Binding(
+                        get: { source.maskingStrength ?? 0.5 },
+                        // The slider writes its value back on appearing;
+                        // that alone isn't an edit.
+                        set: { if $0 != source.maskingStrength ?? 0.5 { source.maskingStrength = $0 } }
+                    ))
+                    .padding(.horizontal, 16)
+                default:
+                    if let control = source.type.characterControl {
+                        CharacterSlider(control: control, value: Binding(
+                            get: { source.character ?? CharacterControl.defaultValue },
+                            set: { if $0 != source.character ?? CharacterControl.defaultValue { source.character = $0 } }
+                        ))
+                        .padding(.horizontal, 16)
                     }
                 }
-
-            if source.type == .pureTone || source.type == .drone {
-                ToneFrequencyPicker(selected: source.toneFrequency) { freq in
-                    if let idx = sources.firstIndex(where: { $0.id == source.id }) {
-                        sources[idx].toneFrequency = freq
-                    }
+                if source.type.supportsMotion {
+                    MotionPicker(selection: Binding(
+                        get: { source.effectiveMotion },
+                        set: { source.motion = $0 == .still ? nil : $0 }
+                    ))
                 }
             }
-
-            if isBinauralType {
-                BinauralRangePicker(selected: source.binauralRange) { range in
-                    if let idx = sources.firstIndex(where: { $0.id == source.id }) {
-                        sources[idx].binauralRange = range
-                        sources[idx].binauralFrequency = range.defaultFrequency
-                    }
-                }
-            }
-
-            if source.type == .speechMasking {
-                MaskingStrengthSlider(strength: $maskingStrength)
-                    .onChange(of: maskingStrength) {
-                        guard maskingStrength != (source.maskingStrength ?? 0.5) else { return }
-                        if let idx = sources.firstIndex(where: { $0.id == source.id }) {
-                            sources[idx].maskingStrength = maskingStrength
-                        }
-                    }
-            }
+            .padding(.bottom, 6)
         }
-        .padding(18)
-        .hushPanel(radius: HushRadius.lg)
         .accessibilityElement(children: .contain)
-        // Same seeding caveat as MixerView's SourceRow: keep the local
-        // slider state in step with the row's source.
-        .onChange(of: source.volume) { _, newValue in
-            if volume != newValue { volume = newValue }
-        }
-        .onChange(of: source.maskingStrength) { _, newValue in
-            let strength = newValue ?? 0.5
-            if maskingStrength != strength { maskingStrength = strength }
-        }
-    }
-
-    private var isBinauralType: Bool {
-        [.binauralBeats, .isochronicTones, .monauralBeats].contains(source.type)
     }
 }
+#endif

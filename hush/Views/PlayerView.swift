@@ -1,12 +1,19 @@
+#if os(iOS)
 import Accessibility
 import SwiftUI
 import SwiftData
 
+/// The main screen: the mix's seascape, with its controls floating on it.
+///
+/// Reads as little of the view model as it can. Dragging a fader rewrites
+/// `activeSources` many times a second, so the views that need it (the hero,
+/// the layers, the dock) read it themselves.
 struct PlayerView: View {
     @Bindable var viewModel: PlayerViewModel
-    @State private var showSavePreset = false
-    @State private var presetName = ""
-    @State private var presetIcon = "star.fill"
+
+    @State private var showSaveScene = false
+    @State private var sceneName = ""
+    @State private var sceneIcon = "star.fill"
     /// Bumped on every completed save so the success haptic fires once.
     @State private var saveFeedbackCount = 0
     /// The scene just hidden, while its Undo toast is up.
@@ -14,34 +21,33 @@ struct PlayerView: View {
     /// The timer sheet opens on the duration picker (chip long press) rather
     /// than the countdown.
     @State private var timerSheetChoosesDuration = false
+    @State private var showAddSound = false
 
-    private static let iconChoices = [
-        "star.fill", "heart.fill", "bolt.fill", "moon.fill", "leaf.fill",
-        "flame.fill", "drop.fill", "brain.head.profile", "sparkles",
-        "headphones", "music.note", "waveform.circle"
-    ]
+    // Sheet heights, to know when one hides the sea.
+    @State private var timerDetent: PresentationDetent = .medium
+    @State private var isSceneEditorOpen = false
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.horizontalSizeClass) private var sizeClass
 
-    @ScaledMetric(relativeTo: .title) private var playButtonHeight: CGFloat = 62
-    /// Touch-target floor for the stacked chip; its capped text sets the rest.
-    private let stackedTimerChipHeight: CGFloat = 44
-    @ScaledMetric(relativeTo: .subheadline) private var saveButtonSize: CGFloat = 44
+    /// Measured screen and fold position; picks one column or two panes.
+    @State private var paneGeometry = PlayerPaneGeometry()
+    @State private var bannerHeight: CGFloat = 0
+    @State private var scroll = PlayerScroll()
+
+    /// Single column: keeps the scene grid still while the mix above it
+    /// resizes for a newly loaded scene.
+    @State private var scrollPosition = ScrollPosition()
+    @State private var sceneListAnchor = SceneListAnchor()
+
+    private static let settingsButtonSize: CGFloat = 44
 
     private var contentMaxWidth: CGFloat {
         sizeClass == .regular ? 600 : .infinity
     }
-
-    /// Measured width and fold position; picks one column or two panes.
-    @State private var paneGeometry = PlayerPaneGeometry()
-
-    /// Single column: keeps the scene list still while the panels above it
-    /// resize for a newly loaded mix.
-    @State private var scrollPosition = ScrollPosition()
-    @State private var sceneListAnchor = SceneListAnchor()
 
     private var paneLayout: PlayerPaneLayout {
         PlayerPaneLayout.resolve(
@@ -51,82 +57,130 @@ struct PlayerView: View {
         )
     }
 
-    var body: some View {
-        NavigationStack {
-            ZStack {
-                HushBackdrop()
+    private var composition: PlayerComposition {
+        var paneWidth = paneGeometry.width
+        if case let .split(leading, _, _) = paneLayout { paneWidth = leading }
+        // The moon centers over the content, not the glass: iPhone Duo's
+        // outer screen has its status area down one side.
+        return PlayerComposition(
+            screen: paneGeometry.screen, topInset: paneGeometry.safeArea.top,
+            paneX: paneGeometry.safeArea.leading, paneWidth: paneWidth
+        )
+    }
 
-                switch paneLayout {
-                case .singleColumn:
-                    singleColumn
-                case let .split(leading, gutter, trailing):
-                    // Split at the fold (iPhone Duo) or down the middle
-                    // (iPad): no control ever straddles the crease.
-                    HStack(spacing: 0) {
-                        playerPane
-                            .frame(width: leading)
-                        Color.clear
-                            .frame(width: gutter)
-                            .accessibilityHidden(true)
-                        scenesPane
-                            .frame(width: trailing)
-                    }
+    /// Whether the scene's name fits on the first wave. Larger text (or a
+    /// request for more contrast) gets a dimmed sea and plain colors.
+    private var isTitleOnWave: Bool {
+        !dynamicTypeSize.isAccessibilitySize && contrast == .standard
+    }
+
+    /// A full-height sheet covers the whole screen on a phone. On iPad the
+    /// sea stays in view around it.
+    private var isSeaCovered: Bool {
+        guard sizeClass == .compact else { return false }
+        return viewModel.showSettings
+            || isSceneEditorOpen
+            || (viewModel.showTimer && timerDetent == .large)
+            || showAddSound
+    }
+
+    var body: some View {
+        let layout = paneLayout
+        let isSplit = layout != .singleColumn
+
+        ZStack {
+            PlayerBackdrop(
+                viewModel: viewModel,
+                composition: composition,
+                scroll: scroll,
+                isAlwaysDimmed: !isTitleOnWave,
+                isVisible: !isSeaCovered
+            )
+
+            switch layout {
+            case .singleColumn:
+                singleColumn
+            case let .split(leading, gutter, trailing):
+                // Split at the fold (iPhone Duo) or down the middle
+                // (iPad): no control ever straddles the crease.
+                HStack(spacing: 0) {
+                    playerPane
+                        .frame(width: leading)
+                    Color.clear
+                        .frame(width: gutter)
+                        .accessibilityHidden(true)
+                    scenesPane
+                        .frame(width: trailing)
                 }
             }
-            .onGeometryChange(for: PlayerPaneGeometry.self) { proxy in
-                PlayerPaneGeometry(width: proxy.size.width, folds: PlayerPaneLayout.foldFrames(in: proxy))
-            } action: { geometry in
-                paneGeometry = geometry
-            }
-            .navigationTitle("Hush")
-            .navigationBarTitleDisplayMode(.large)
-            .toolbar { toolbarItems }
-            .modifier(PlayerHaptics(viewModel: viewModel, saveFeedbackCount: saveFeedbackCount))
-            .tint(HushPalette.accentSoft)
-            .onAppear(perform: startFirstSceneAfterOnboardingIfNeeded)
-            // One toast at a time, newest wins: a fresh layer removal
-            // replaces a pending hidden-scene undo.
-            .onChange(of: viewModel.lastRemovedLayer?.id) { _, id in
-                if id != nil { hiddenSceneUndo = nil }
-            }
-            .sheet(isPresented: $viewModel.showTimer) {
-                TimerView(viewModel: viewModel, choosingDuration: timerSheetChoosesDuration)
-                    .presentationDetents([.medium, .large])
-                    .presentationDragIndicator(.visible)
-            }
-            .sheet(isPresented: $viewModel.showSettings) {
-                SettingsView(viewModel: viewModel)
-            }
-            .alert(
-                viewModel.activeAlert?.title ?? "",
-                isPresented: Binding(
-                    get: { viewModel.activeAlert != nil },
-                    set: { if !$0 { viewModel.dismissActiveAlert() } }
-                ),
-                presenting: viewModel.activeAlert
-            ) { _ in
-                Button("OK") {}
-            } message: { alert in
-                Text(alert.message)
-            }
-            .sheet(isPresented: $showSavePreset) {
-                SavePresetSheet(
-                    name: $presetName,
-                    icon: $presetIcon,
-                    iconChoices: Self.iconChoices
-                ) {
-                    // Trimmed like Rename: an all-spaces name isn't a name.
-                    let name = presetName.trimmingCharacters(in: .whitespaces)
-                    guard !name.isEmpty else { return }
-                    viewModel.saveCurrentAsPreset(name: name, icon: presetIcon, context: modelContext)
-                    presetName = ""
-                    presetIcon = "star.fill"
-                    showSavePreset = false
-                    confirmSave("Saved \(name)")
-                }
-                .presentationDetents([.medium, .large])
+
+            PlayerTopFade(
+                viewModel: viewModel,
+                scroll: scroll,
+                topInset: paneGeometry.safeArea.top,
+                isAlwaysOn: isSplit
+            )
+        }
+        .onGeometryChange(for: PlayerPaneGeometry.self) { proxy in
+            PlayerPaneGeometry(
+                width: proxy.size.width,
+                height: proxy.size.height,
+                safeArea: proxy.safeAreaInsets,
+                folds: PlayerPaneLayout.foldFrames(in: proxy)
+            )
+        } action: { geometry in
+            paneGeometry = geometry
+        }
+        // A sheet's keyboard mustn't squeeze the composition behind it.
+        .ignoresSafeArea(.keyboard)
+        .modifier(PlayerHaptics(viewModel: viewModel, saveFeedbackCount: saveFeedbackCount))
+        .tint(HushPalette.accentSoft)
+        .onAppear(perform: startFirstSceneAfterOnboardingIfNeeded)
+        // One toast at a time, newest wins: a fresh layer removal
+        // replaces a pending hidden-scene undo.
+        .onChange(of: viewModel.lastRemovedLayer?.id) { _, id in
+            if id != nil { hiddenSceneUndo = nil }
+        }
+        .sheet(isPresented: $viewModel.showTimer) {
+            TimerView(viewModel: viewModel, choosingDuration: timerSheetChoosesDuration)
+                .presentationDetents([.medium, .large], selection: $timerDetent)
                 .presentationDragIndicator(.visible)
+        }
+        .sheet(isPresented: $viewModel.showSettings) {
+            SettingsView(viewModel: viewModel)
+        }
+        .sheet(isPresented: $showAddSound) {
+            SoundPickerGrid(activeSources: viewModel.activeSources) { type in
+                viewModel.addSource(type)
+            } onSelectAsset: { asset in
+                viewModel.addAsset(asset)
+            } onRemove: { source in
+                viewModel.removeSource(source)
             }
+            .presentationDragIndicator(.visible)
+        }
+        .sheet(isPresented: $showSaveScene) {
+            SaveSceneSheet(
+                name: $sceneName,
+                icon: $sceneIcon,
+                sources: viewModel.activeSources,
+                iconChoices: PlayerViewModel.sceneIconChoices,
+                onSave: saveNewScene
+            )
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+        }
+        .alert(
+            viewModel.activeAlert?.title ?? "",
+            isPresented: Binding(
+                get: { viewModel.activeAlert != nil },
+                set: { if !$0 { viewModel.dismissActiveAlert() } }
+            ),
+            presenting: viewModel.activeAlert
+        ) { _ in
+            Button("OK") {}
+        } message: { alert in
+            Text(alert.message)
         }
     }
 
@@ -136,18 +190,20 @@ struct PlayerView: View {
     /// wrong way) for two panes.
     private var singleColumn: some View {
         ScrollView(showsIndicators: false) {
-            VStack(spacing: 16) {
-                VStack(spacing: 16) {
-                    nowPlayingHeader
-                    mixerSection
-                }
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { old, new in
-                    keepSceneListInPlace(abovePanelsGrewBy: new - old)
-                }
-                presetSelector
+            VStack(spacing: 32) {
+                mix
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { old, new in
+                        keepScenesInPlace(mixGrewBy: new - old)
+                    }
+                presetSelector(headerTrailingInset: 0)
             }
             .padding(.horizontal, 20)
-            .padding(.top, 8)
+            .padding(.bottom, 20)
+            .overlay(alignment: .topTrailing) {
+                settingsButton
+                    .padding(.trailing, 16)
+                    .padding(.top, 8)
+            }
             .frame(maxWidth: contentMaxWidth)
             .frame(maxWidth: .infinity)
         }
@@ -156,43 +212,54 @@ struct PlayerView: View {
             // A reference write, not @State: this runs every scroll frame.
             sceneListAnchor.geometry = geometry
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            bottomBar
-                .frame(maxWidth: contentMaxWidth)
-                .frame(maxWidth: .infinity)
-        }
-        .safeAreaInset(edge: .top, spacing: 0) {
-            warningBanner
-                .frame(maxWidth: contentMaxWidth)
-                .frame(maxWidth: .infinity)
-        }
+        .modifier(MixPaneChrome(scroll: scroll) { bottomBar } banner: { warningBanner })
     }
 
     /// Leading pane in the split: the mix and its transport.
     private var playerPane: some View {
         ScrollView(showsIndicators: false) {
-            VStack(spacing: 16) {
-                nowPlayingHeader
-                mixerSection
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, 8)
+            mix
+                .padding(.horizontal, 20)
+                .padding(.bottom, 20)
+                .frame(maxWidth: 600)
+                .frame(maxWidth: .infinity)
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
-        .safeAreaInset(edge: .top, spacing: 0) { warningBanner }
+        .modifier(MixPaneChrome(scroll: scroll) { bottomBar } banner: { warningBanner })
     }
 
-    /// Trailing pane in the split: the scene list, scrolling on its own.
+    /// Trailing pane in the split: the scenes, scrolling on their own, with
+    /// Settings at the end of their header row.
     private var scenesPane: some View {
         ScrollView(showsIndicators: false) {
-            presetSelector
+            presetSelector(headerTrailingInset: Self.settingsButtonSize + 4)
+                .overlay(alignment: .topTrailing) { settingsButton }
                 .padding(.horizontal, 20)
                 .padding(.top, 8)
                 .padding(.bottom, 20)
         }
     }
 
-    private var presetSelector: some View {
+    private var mix: some View {
+        VStack(spacing: 14) {
+            SceneHero(
+                viewModel: viewModel,
+                composition: composition,
+                scroll: scroll,
+                topInset: paneGeometry.safeArea.top + bannerHeight,
+                isTitleOnWave: isTitleOnWave,
+                showsCountdown: viewModel.activeWarning == nil
+            )
+            MixLayers(viewModel: viewModel)
+            MixActions(
+                viewModel: viewModel,
+                onAdd: { showAddSound = true },
+                onSaveNew: presentSaveScene,
+                onUpdate: updateCurrentScene
+            )
+        }
+    }
+
+    private func presetSelector(headerTrailingInset: CGFloat) -> some View {
         PresetSelector(
             onSelect: { preset in
                 sceneListAnchor.armForSceneSwap()
@@ -206,161 +273,27 @@ struct PlayerView: View {
             selectedPreset: viewModel.currentPreset,
             isPlaying: viewModel.isPlaying,
             onRename: { id, name in viewModel.handlePresetRenamed(id: id, newName: name) },
-            onHide: { preset in showHiddenSceneUndo(for: preset) }
+            onHide: { preset in showHiddenSceneUndo(for: preset) },
+            headerTrailingInset: headerTrailingInset,
+            isEditorOpen: $isSceneEditorOpen
         )
     }
 
-    private var bottomBar: some View {
-        VStack(spacing: 0) {
-            undoToast
-            transportBar
+    /// Scrolls away with the content it sits on, so it never covers a fader
+    /// or a poster's menu.
+    private var settingsButton: some View {
+        Button { viewModel.showSettings = true } label: {
+            Image(systemName: "gearshape")
+                .font(.body.weight(.medium))
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                .foregroundStyle(HushPalette.textPrimary)
+                .frame(width: Self.settingsButtonSize, height: Self.settingsButtonSize)
+                .hushGlass(in: Circle(), interactive: true)
+                .contentShape(Circle())
         }
-        .animation(reduceMotion ? nil : HushMotion.standard, value: undoToastID)
+        .buttonStyle(HushPressButtonStyle())
+        .accessibilityLabel("Settings")
     }
-
-    // MARK: - Toolbar
-
-    // The timer lives in the transport bar (TimerChip); only Settings here.
-    @ToolbarContentBuilder
-    private var toolbarItems: some ToolbarContent {
-        ToolbarItem(placement: .topBarTrailing) {
-            Button { viewModel.showSettings = true } label: {
-                Image(systemName: "gearshape")
-                    .foregroundStyle(HushPalette.textSecondary)
-            }
-            .accessibilityLabel("Settings")
-        }
-    }
-
-    // MARK: - Now Playing (concise state, not marketing copy)
-
-    private var nowPlayingHeader: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(currentTitle)
-                    .font(.system(.title, design: .serif, weight: .semibold))
-                    .foregroundStyle(HushPalette.textPrimary)
-
-                // The level strip below names every layer, so a summary
-                // line would only repeat it — show guidance when empty only.
-                if viewModel.activeSources.isEmpty {
-                    Text("Pick a scene below, or build your own mix in Customize.")
-                        .font(.subheadline)
-                        .foregroundStyle(HushPalette.textSecondary)
-                        .transition(.opacity)
-                }
-            }
-
-            // The mix up front: a level and a remove per layer. The
-            // transport button's pause-state stays the canonical "are we
-            // playing" indicator, so no separate Playing pill here.
-            // Hidden while Customize is open: its full rows carry the same
-            // sliders, and two sets for one layer read as two layers.
-            if !viewModel.activeSources.isEmpty && !viewModel.showMixer {
-                LayerLevelStrip(viewModel: viewModel)
-                    // Let the remove buttons' hit areas run into the panel
-                    // padding, so the xmarks sit on the content edge.
-                    .padding(.trailing, -12)
-                    // A new mix is a new strip: the old rows leave at once
-                    // and the new ones fade in, never both on screen.
-                    .id(viewModel.mixGeneration)
-                    .transition(.asymmetric(insertion: .opacity, removal: .identity))
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(20)
-        .hushPanel(radius: HushRadius.lg, fill: HushPalette.surface)
-    }
-
-    // MARK: - Mixer Section (progressive disclosure, compact)
-
-    private var mixerSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            // A real Button for the disclosure, with Save as a SIBLING.
-            // The old shape (onTapGesture + .isButton + label on a container
-            // that also held the save button) risked VoiceOver exposing one
-            // "Show mixer" element and hiding Save entirely.
-            // The whole row toggles — chevron and panel padding included.
-            // Only Save, at the trailing end, is its own target.
-            HStack(spacing: 0) {
-                Button {
-                    if reduceMotion {
-                        viewModel.showMixer.toggle()
-                    } else {
-                        withAnimation(HushMotion.standard) {
-                            viewModel.showMixer.toggle()
-                        }
-                    }
-                } label: {
-                    HStack(spacing: 8) {
-                        Text("Customize")
-                            .font(.headline)
-                            .foregroundStyle(HushPalette.textPrimary)
-                        Image(systemName: "chevron.down")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(HushPalette.textSecondary)
-                            .rotationEffect(.degrees(viewModel.showMixer ? -180 : 0))
-                            .accessibilityHidden(true)
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.leading, 20)
-                    .padding(.trailing, 8)
-                    .frame(minHeight: 52)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(HushPressButtonStyle())
-                // Keep the visible "Customize" name (Voice Control matches on
-                // it); the state goes in the value.
-                .accessibilityValue(viewModel.showMixer ? "Expanded" : "Collapsed")
-
-                if !viewModel.activeSources.isEmpty {
-                    if let scene = updatableScene {
-                        // A tweaked scene is loaded: offer to write the
-                        // tweaks back to it, or branch off a new one.
-                        Menu {
-                            Button {
-                                updateCurrentScene()
-                            } label: {
-                                Label("Update \u{201C}\(scene.name)\u{201D}", systemImage: "arrow.triangle.2.circlepath")
-                            }
-                            Button {
-                                presentSavePreset()
-                            } label: {
-                                Label("Save as New Scene…", systemImage: "plus.square.on.square")
-                            }
-                        } label: {
-                            saveButtonLabel
-                        }
-                        .accessibilityLabel("Save current mix")
-                    } else {
-                        Button(action: presentSavePreset) {
-                            saveButtonLabel
-                        }
-                        .buttonStyle(HushPressButtonStyle())
-                        .accessibilityLabel("Save current mix as preset")
-                    }
-                }
-            }
-            .padding(.trailing, 8)
-
-            if viewModel.showMixer {
-                MixerView(viewModel: viewModel)
-                    .padding(.horizontal, 8)
-                    .padding(.bottom, 12)
-                    // Unfolds from under the header row. The old
-                    // .move(edge: .bottom) slid the whole mixer up from
-                    // below the panel, across the scene list.
-                    .transition(reduceMotion
-                                ? .opacity
-                                : .opacity.combined(with: .offset(y: -12)))
-            }
-        }
-        // Content entering or leaving stays inside the panel's edge.
-        .clipShape(RoundedRectangle(cornerRadius: HushRadius.lg, style: .continuous))
-        .hushPanel(fill: HushPalette.panelFillSoft)
-    }
-
-    // MARK: - Warning Banner (in place of the old stacked .alerts)
 
     @ViewBuilder
     private var warningBanner: some View {
@@ -373,87 +306,32 @@ struct PlayerView: View {
             ) {
                 viewModel.dismissWarning()
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 4)
-            .padding(.bottom, 6)
+            .frame(maxWidth: contentMaxWidth)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bannerHeight = $0 }
+            .onDisappear { bannerHeight = 0 }
             .transition(reduceMotion
                         ? .opacity
                         : .move(edge: .top).combined(with: .opacity))
         }
     }
 
-    // MARK: - Fixed Transport Bar (always visible at bottom)
-
-    private var transportBar: some View {
+    private var bottomBar: some View {
         VStack(spacing: 0) {
-            // Gradient fade to make scroll content disappear under the bar
-            LinearGradient(colors: [.clear, HushPalette.background.opacity(0.95)],
-                           startPoint: .top, endPoint: .bottom)
-                .frame(height: 24)
-                .allowsHitTesting(false)
-
-            transportControls
-                .padding(.horizontal, 20)
-                .padding(.bottom, 12)
-                .background(HushPalette.background.opacity(0.95))
-        }
-    }
-
-    /// Play/Pause with the timer chip beside it. At accessibility text
-    /// sizes the chip drops below, so it never squeezes Play, which stays
-    /// the dominant control.
-    @ViewBuilder
-    private var transportControls: some View {
-        if dynamicTypeSize.isAccessibilitySize {
-            VStack(spacing: 8) {
-                playButton
-                // Still large, but capped so the secondary control doesn't
-                // double the height of a bar that never scrolls away.
-                timerChip(minHeight: stackedTimerChipHeight)
-                    .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-            }
-        } else {
-            HStack(spacing: 12) {
-                playButton
-                timerChip(minHeight: playButtonHeight)
-                    .fixedSize(horizontal: true, vertical: false)
+            undoToast
+            TransportDock(viewModel: viewModel) { choosingDuration in
+                timerSheetChoosesDuration = choosingDuration
+                timerDetent = .medium
+                viewModel.showTimer = true
             }
         }
-    }
-
-    private var playButton: some View {
-        Button {
-            viewModel.togglePlayback()
-        } label: {
-            HStack(spacing: 10) {
-                Image(systemName: viewModel.isPlaying ? "pause.fill" : "play.fill")
-                    .font(.body.weight(.bold))
-                    .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
-
-                Text(viewModel.isPlaying ? "Pause" : "Play")
-                    .font(.body.weight(.semibold))
-            }
-            .foregroundStyle(viewModel.activeSources.isEmpty ? HushPalette.textSecondary : HushPalette.onAccent)
-            .frame(maxWidth: .infinity)
-            .frame(minHeight: playButtonHeight)
-            .background(
-                Capsule()
-                    .fill(viewModel.activeSources.isEmpty ? HushPalette.surfaceRaised : HushPalette.accent)
-            )
-        }
-        .buttonStyle(HushPrimaryButtonStyle())
-        .disabled(viewModel.activeSources.isEmpty)
-        .accessibilityLabel(viewModel.isPlaying ? "Pause" : "Play")
-        .accessibilityHint(viewModel.activeSources.isEmpty
-                           ? "Add a sound or choose a scene first"
-                           : "")
-    }
-
-    private func timerChip(minHeight: CGFloat) -> some View {
-        TimerChip(viewModel: viewModel, minHeight: minHeight) { choosingDuration in
-            timerSheetChoosesDuration = choosingDuration
-            viewModel.showTimer = true
-        }
+        // A home indicator already holds the dock off the edge.
+        .padding(.bottom, paneGeometry.safeArea.bottom > 0 ? 0 : 8)
+        .frame(maxWidth: .infinity)
+        .background { DockShade(viewModel: viewModel) }
+        .animation(reduceMotion ? nil : HushMotion.standard, value: undoToastID)
     }
 
     // MARK: - Undo Toast
@@ -531,47 +409,28 @@ struct PlayerView: View {
 
     // MARK: - Saving
 
-    private var saveButtonLabel: some View {
-        Image(systemName: "square.and.arrow.down")
-            .font(.subheadline.weight(.medium))
-            .foregroundStyle(HushPalette.textSecondary)
-            .frame(width: saveButtonSize, height: saveButtonSize)
-            .contentShape(Rectangle())
+    private func presentSaveScene() {
+        sceneName = viewModel.suggestedSceneName
+        showSaveScene = true
     }
 
-    /// The loaded scene, when the mix has drifted from it and can be written
-    /// back. Built-ins qualify too: the edit-save path stores the update as
-    /// the scene's saved version, same as Edit Sounds does.
-    private var updatableScene: Preset? {
-        guard let preset = viewModel.currentPreset, viewModel.isCurrentPresetModified else { return nil }
-        return preset
-    }
-
-    private func presentSavePreset() {
-        presetName = defaultPresetName
-        showSavePreset = true
+    private func saveNewScene() {
+        // Trimmed like Rename: an all-spaces name isn't a name.
+        let name = sceneName.trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty else { return }
+        viewModel.saveCurrentAsPreset(name: name, icon: sceneIcon, context: modelContext)
+        sceneName = ""
+        sceneIcon = "star.fill"
+        showSaveScene = false
+        confirmSave("Saved \(name)")
     }
 
     private func updateCurrentScene() {
-        guard var preset = updatableScene else { return }
-        let sources = viewModel.activeSources
-        let updated = ScenePersistence.saveEdited(
-            preset,
-            sources: sources,
-            renamedBuiltIns: BuiltInSceneStore.renamed(),
-            context: modelContext
-        )
-        // The scene's record is gone (deleted since it was loaded): saving
-        // as new is the only way to keep this mix.
-        guard updated else {
-            presentSavePreset()
+        guard viewModel.updateCurrentScene(context: modelContext) else {
+            presentSaveScene()
             return
         }
-        // The loaded scene now matches what's playing, so it's no longer
-        // "edited". Assigned directly: reloading would restart playback.
-        preset.sources = sources
-        viewModel.currentPreset = preset
-        confirmSave("Updated \(preset.name)")
+        confirmSave("Updated \(viewModel.currentTitle)")
     }
 
     private func confirmSave(_ announcement: String) {
@@ -585,29 +444,19 @@ struct PlayerView: View {
     /// disabled transport. Onboarding can't reach the view model, so it
     /// leaves a one-shot flag that the first PlayerView appearance consumes.
     private func startFirstSceneAfterOnboardingIfNeeded() {
-        guard OnboardingHandoff.consumeStartFirstScene() else { return }
-        let saved = (try? modelContext.fetch(
-            FetchDescriptor<SavedPreset>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
-        )) ?? []
-        let scenes = Preset.resolvedSceneList(
-            saved: saved,
-            hiddenIDs: Preset.hiddenBuiltInIDs(),
-            renames: Preset.renamedBuiltIns()
-        )
-        guard let first = scenes.first else { return }
-        viewModel.loadPreset(first)
+        guard let scene = OnboardingHandoff.consumeScene(in: viewModel.resolvedScenes()) else { return }
+        viewModel.loadPreset(scene)
     }
 
-    // MARK: - Scene List Anchoring
+    // MARK: - Scene Anchoring
 
-    /// The scene list sits under the Now Playing and Customize panels, which
-    /// change height with the layer count. Left alone, loading a scene with
-    /// more (or fewer) layers slid the tapped row out from under the finger.
-    /// Right after a scene tap, scroll by the same amount, on the same curve,
-    /// so the row holds still and the panels above move instead.
-    private func keepSceneListInPlace(abovePanelsGrewBy delta: CGFloat) {
-        guard paneLayout == .singleColumn,
-              let target = sceneListAnchor.compensatedOffset(forGrowth: delta) else { return }
+    /// The scenes sit under the mix, whose height follows the layer count.
+    /// Left alone, loading a scene with more (or fewer) layers slid the
+    /// tapped poster out from under the finger. Right after a scene tap,
+    /// scroll by the same amount, on the same curve, so the grid holds still
+    /// and the mix above moves instead.
+    private func keepScenesInPlace(mixGrewBy delta: CGFloat) {
+        guard let target = sceneListAnchor.scrollTarget(forGrowth: delta) else { return }
         if reduceMotion {
             scrollPosition.scrollTo(y: target)
         } else {
@@ -616,59 +465,24 @@ struct PlayerView: View {
             }
         }
     }
-
-    // MARK: - Helpers
-
-    private var currentTitle: String {
-        if let preset = viewModel.currentPreset {
-            return viewModel.isCurrentPresetModified ? "\(preset.name) (edited)" : preset.name
-        }
-        if !viewModel.activeSources.isEmpty { return "Custom Mix" }
-        return "Choose a Scene"
-    }
-
-    /// Suggested preset name based on the active mix — keeps the save sheet
-    /// from looking empty so the focus delay doesn't feel like a dead field.
-    private var defaultPresetName: String {
-        let names = viewModel.activeSources.map(\.displayName)
-        switch names.count {
-        case 0: return "My Mix"
-        case 1, 2: return names.joined(separator: " + ")
-        default: return "\(names[0]) + \(names.count - 1) more"
-        }
-    }
-
 }
 
-/// Scroll bookkeeping for keeping the scene list still across a scene swap.
-/// A class held in @State so the per-frame geometry write doesn't re-render
-/// the player.
-final class SceneListAnchor {
-    var geometry: ScrollGeometry?
-    /// Growth above the list counts as the swap's only until this moment.
-    private var armedUntil: Date = .distantPast
+/// What floats over the mix's scroll view: the dock below, warnings above.
+/// Also reports the scroll, so the sea can dim under the content.
+private struct MixPaneChrome<Bottom: View, Banner: View>: ViewModifier {
+    let scroll: PlayerScroll
+    @ViewBuilder let bottom: Bottom
+    @ViewBuilder let banner: Banner
 
-    /// How long after a tap the panels' resize is still the swap's doing.
-    static let window: TimeInterval = 0.6
-
-    func armForSceneSwap(now: Date = .now) {
-        armedUntil = now.addingTimeInterval(Self.window)
-    }
-
-    /// The offset that keeps the content below the panels where it was, or
-    /// nil when nothing should move: not armed, no change, or no geometry yet.
-    func compensatedOffset(forGrowth delta: CGFloat, now: Date = .now) -> CGFloat? {
-        guard now < armedUntil, abs(delta) >= 0.5, let geometry else { return nil }
-        return Self.clampedOffset(geometry.contentOffset.y + delta, in: geometry, grownBy: delta)
-    }
-
-    /// Keeps the target inside the scrollable range of the content as it
-    /// will be once the panels have resized.
-    static func clampedOffset(_ y: CGFloat, in geometry: ScrollGeometry, grownBy delta: CGFloat) -> CGFloat {
-        let minY = -geometry.contentInsets.top
-        let contentHeight = geometry.contentSize.height + delta
-        let maxY = max(minY, contentHeight + geometry.contentInsets.bottom - geometry.containerSize.height)
-        return min(max(y, minY), maxY)
+    func body(content: Content) -> some View {
+        content
+            .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                geometry.contentOffset.y + geometry.contentInsets.top
+            } action: { _, offset in
+                scroll.update(offset: offset)
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) { bottom }
+            .safeAreaInset(edge: .top, spacing: 0) { banner }
     }
 }
 
@@ -680,7 +494,6 @@ private struct PlayerHaptics: ViewModifier {
         content
             .sensoryFeedback(.selection, trigger: viewModel.isPlaying)
             .sensoryFeedback(.selection, trigger: viewModel.currentPreset?.id)
-            .sensoryFeedback(.impact(weight: .light), trigger: viewModel.showMixer)
             // One tap per add or remove. A whole-mix swap already gets the
             // scene selection tick; firing this too stacked two haptics.
             .sensoryFeedback(.impact(weight: .light), trigger: LayerCountChange(viewModel)) { old, new in
@@ -709,113 +522,4 @@ private struct HiddenSceneUndo: Identifiable {
     /// The hidden scene was the loaded one, so Undo restores the header too.
     let wasLoaded: Bool
 }
-
-private struct SavePresetSheet: View {
-    @Binding var name: String
-    @Binding var icon: String
-    let iconChoices: [String]
-    let onSave: () -> Void
-
-    @Environment(\.dismiss) private var dismiss
-    @FocusState private var nameFieldFocused: Bool
-    @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 44
-
-    /// Adaptive, not a fixed 6 columns: six 44pt circles plus spacing
-    /// overflowed 375pt phones and every accessibility text size.
-    private var columns: [GridItem] {
-        [GridItem(.adaptive(minimum: iconSize), spacing: 12)]
-    }
-
-    private var trimmedName: String {
-        name.trimmingCharacters(in: .whitespaces)
-    }
-
-    var body: some View {
-        NavigationStack {
-            ZStack {
-                HushBackdrop()
-
-                ScrollView(showsIndicators: false) {
-                    VStack(spacing: 24) {
-                        VStack(spacing: 16) {
-                            ZStack {
-                                Circle()
-                                    .fill(HushPalette.surfaceRaised)
-                                    .frame(width: 64, height: 64)
-                                Image(systemName: icon)
-                                    .font(.title2.weight(.semibold))
-                                    .foregroundStyle(HushPalette.accent)
-                            }
-
-                            TextField("Preset name", text: $name)
-                                .font(.title3.weight(.semibold))
-                                .multilineTextAlignment(.center)
-                                .foregroundStyle(HushPalette.textPrimary)
-                                .focused($nameFieldFocused)
-                        }
-                        .padding(.top, 8)
-
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text("Icon")
-                                .font(.headline)
-                                .foregroundStyle(HushPalette.textPrimary)
-
-                            LazyVGrid(columns: columns, spacing: 12) {
-                                ForEach(iconChoices, id: \.self) { choice in
-                                    let selected = icon == choice
-                                    Button {
-                                        icon = choice
-                                    } label: {
-                                        Image(systemName: choice)
-                                            .font(.body.weight(.semibold))
-                                            .foregroundStyle(selected ? HushPalette.onAccent : HushPalette.textPrimary)
-                                            .frame(width: iconSize, height: iconSize)
-                                            .background(
-                                                Circle()
-                                                    .fill(selected ? HushPalette.accent : HushPalette.surfaceRaised)
-                                            )
-                                    }
-                                    .buttonStyle(HushPressButtonStyle())
-                                    .accessibilityLabel(HushSymbolName.label(for: choice))
-                                    .accessibilityAddTraits(selected ? .isSelected : [])
-                                }
-                            }
-                            .sensoryFeedback(.selection, trigger: icon)
-                        }
-                        .padding(20)
-                        .hushPanel(fill: HushPalette.panelFillSoft)
-                    }
-                    .padding(.horizontal, 20)
-                    .padding(.top, 16)
-                    .padding(.bottom, 28)
-                }
-                .scrollDismissesKeyboard(.immediately)
-            }
-            .navigationTitle("Save Preset")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                        .foregroundStyle(HushPalette.textSecondary)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { onSave() }
-                        .fontWeight(.semibold)
-                        .foregroundStyle(trimmedName.isEmpty ? HushPalette.textMuted : HushPalette.accentSoft)
-                        .disabled(trimmedName.isEmpty)
-                }
-            }
-            // Defer focus past the sheet presentation animation. The keyboard
-            // snapshot done by UIKit when this field becomes first responder
-            // mid-animation used to starve the audio render thread; the
-            // 450ms delay was found by profiling on-device. `.defaultFocus`
-            // is undocumented to defer past presentation, so we keep the
-            // explicit delay until verified otherwise.
-            .task {
-                try? await Task.sleep(for: .milliseconds(450))
-                nameFieldFocused = true
-            }
-        }
-        .tint(HushPalette.accentSoft)
-    }
-}
+#endif

@@ -1,6 +1,8 @@
 <p align="center">
-  <img src="Assets/banner.svg" alt="Hush — Focus Sounds for iOS" width="100%" />
+  <img src="Assets/banner.svg" alt="A full moon over layered waves at night" width="100%" />
 </p>
+
+<h1 align="center">Hush</h1>
 
 <p align="center">
   <a href="https://apps.apple.com/us/app/hush-focus-sounds/id6761935532">
@@ -12,41 +14,43 @@
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-GPL--3.0-green?style=for-the-badge" alt="License" />
   </a>
-  <img src="https://img.shields.io/badge/Platform-iOS_18+-lightgrey?style=for-the-badge&logo=apple" alt="Platform" />
+  <img src="https://img.shields.io/badge/Platform-iOS_18+_|_macOS_15+-lightgrey?style=for-the-badge&logo=apple" alt="Platform" />
   <img src="https://img.shields.io/badge/Swift-6-orange?style=for-the-badge&logo=swift&logoColor=white" alt="Swift" />
 </p>
 
 <p align="center">
-  Real-time DSP noise generators, binaural beats, and a curated library of 80+ ambient recordings<br/>
-  — all mixed together in a simple, distraction-free interface.
+  Focus sounds you shape yourself, for iPhone, iPad and Mac.
 </p>
 
 ---
 
-### Noise Generators
-White, pink, brown, and gray noise synthesized in real-time.
+Mix up to six sounds, and Hush paints them: rain falls, fire throws sparks, and the moon rises over the water when you press play. Set a timer and the moon goes down with it.
 
-### Binaural Beats
-Alpha, SMR, Beta, and Gamma ranges with configurable carrier frequency.
+### On iPhone, iPad and Mac
+One app, three shapes. The Mac app has its own window, a sound library, menus and shortcuts, and a panel in the menu bar. On iPhone the timer shows on the Lock Screen and in the Dynamic Island.
 
-### Isochronic Tones & Monaural Beats
-Alternative brainwave entrainment methods that work with or without headphones.
+### 90+ Recordings
+Rain, thunder, fire, ocean, birds, cafes, trains and more, by category. Import your own, too.
+
+### Made Live
+White, pink, brown, gray and green noise. Rainfall, surf, gusts, a fan, an airplane cabin, singing bowls and wind chimes. All synthesized on the device as you listen, so they never loop, and each texture has a control to shape it.
+
+### Brain Sounds
+Binaural, isochronic and monaural beats from Delta to Gamma, steady tones from 174 to 963 Hz, a drone, a deep hum and a glass pad.
 
 ### Speech Masking
-Shaped noise tuned to mask distracting conversations, with adjustable strength.
+Noise shaped like speech, with adjustable strength, for noisy rooms.
 
-### 80+ Ambient Sounds
-Rain, fire, ocean, birds, cafe, train, forest, and many more — organized by category.
+### Motion and Drift
+Send a sound swaying from side to side or orbiting around you. Turn on Drift and every level wanders slowly.
 
-### Layer & Mix
-Combine up to 6 sounds with independent volume controls.
+### Scenes
+Sixteen to start with. Edit them, save your own, put them in order, and share one as a link that carries the whole mix.
 
-### Focus Timer
-Built-in timer with fade-out for focused work sessions.
+`Focus` `Deep Work` `Sleep` `Calm` `Storm` `Speech Mask` `Pulse` `Coffee Shop` `Rainy Day` `Forest` `Cozy` `Night Flight` `Lagoon` `Temple Rain` `Lake House` `Road Trip`
 
-### Built-in Presets
-
-`Focus` `Deep Work` `Speech Mask` `Sleep` `Calm` `Storm` `Coffee Shop` `Rainy Day` `Forest` `Cozy`
+### Shortcuts and Siri
+Play a scene, start a timer, pause or stop, by voice or from the Shortcuts app.
 
 ---
 
@@ -58,7 +62,7 @@ No accounts. No analytics. No tracking. Your sounds, your device, your business.
 
 ## Building
 
-Open `hush.xcodeproj` in Xcode 16+ and build for iOS 18+.
+Open `hush.xcodeproj` in Xcode 27 or later and build the `hush` scheme for iOS 18+ or macOS 15+. The first build may ask for the Metal toolchain: `xcodebuild -downloadComponent MetalToolchain`.
 
 ## License
 
@@ -71,6 +75,6 @@ Hush is licensed under the [GNU General Public License v3.0](LICENSE).
   - [Pixabay Content License](https://pixabay.com/service/license-summary/)
   - [CC0 (Creative Commons Zero)](https://creativecommons.org/publicdomain/zero/1.0/)
 
-The launch animation plays with [Lottie](https://github.com/airbnb/lottie-ios) by Airbnb, under the Apache License 2.0.
+The launch animation on iPhone and iPad plays with [Lottie](https://github.com/airbnb/lottie-ios) by Airbnb, under the Apache License 2.0.
 
 See [LICENSE-THIRD-PARTY.txt](hush/Resources/LICENSE-THIRD-PARTY.txt) for full license texts.

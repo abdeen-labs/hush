@@ -319,7 +319,7 @@ struct SoundPreviewPlayerTests {
         #expect(player.previewingID == asset.id)
         var added: [SoundAsset] = []
 
-        SoundPickerGrid.add(.asset(asset), preview: player, recents: recents,
+        SoundPicking.add(.asset(asset), preview: player, recents: recents,
                             onSelect: { _ in Issue.record("generated callback for an asset") },
                             onSelectAsset: { added.append($0) })
 
@@ -337,7 +337,7 @@ struct SoundPreviewPlayerTests {
         let (player, _) = makePlayer()
         var added: [SoundType] = []
 
-        SoundPickerGrid.add(.generated(.grayNoise), preview: player, recents: recents,
+        SoundPicking.add(.generated(.grayNoise), preview: player, recents: recents,
                             onSelect: { added.append($0) },
                             onSelectAsset: { _ in Issue.record("asset callback for a generator") })
 
@@ -392,5 +392,145 @@ struct SoundPreviewPlayerTests {
         player.toggle(id: "a", url: resolve())   // stopping
 
         #expect(resolutions == 1)
+    }
+}
+
+// MARK: - Library shelves
+
+@MainActor
+struct SoundShelfTests {
+    @Test func everySoundSitsOnExactlyOneShelf() {
+        let shelved = SoundLibraryShelves.all.flatMap(\.sounds).map(\.id)
+        let expected = SoundAssetRegistry.bundled.map(\.id)
+            + SoundType.allCases.filter(\.isGenerated).map(\.rawValue)
+
+        #expect(shelved.count == expected.count)
+        #expect(Set(shelved) == Set(expected))
+        #expect(SoundLibraryShelves.all.allSatisfy { !$0.sounds.isEmpty })
+        #expect(Set(SoundLibraryShelves.all.map(\.id)).count == SoundLibraryShelves.all.count)
+    }
+
+    @Test func shelvesPaintTheMoodTheirSoundsBringToTheMix() {
+        func mood(_ kind: SoundShelf.Kind) -> SeascapeMood? {
+            SoundLibraryShelves.all.first { $0.kind == kind }?.mood
+        }
+        #expect(mood(.category(.rain)) == .rain)
+        #expect(mood(.category(.fire)) == .ember)
+        #expect(mood(.category(.ocean)) == .ocean)
+        #expect(mood(.category(.thunder)) == .storm)
+        #expect(mood(.generated) == .still)
+        #expect(mood(.brainSounds) == .aurora)
+        // Generated holds rain, surf and wind beside the noises, each in its
+        // own mood.
+        for shelf in SoundLibraryShelves.all where shelf.kind != .generated {
+            #expect(shelf.sounds.allSatisfy { $0.mood == shelf.mood }, "\(shelf.title)")
+        }
+    }
+
+    @Test func searchPutsNamesFirstThenWholeShelves() {
+        let traffic = SoundLibraryShelves.search("city", imports: [])
+        #expect(!traffic.isEmpty)
+        #expect(traffic.contains { SoundLibraryShelves.shelfName(of: $0) == SoundCategory.urban.rawValue })
+
+        let rain = SoundLibraryShelves.search("  RAIN ", imports: [])
+        #expect(rain.first.map { $0.title.localizedStandardContains("rain") } == true)
+        #expect(Set(rain.map(\.id)).count == rain.count)
+
+        #expect(SoundLibraryShelves.search("zzzz", imports: []).isEmpty)
+    }
+
+    /// Titles are body text on both the resting card and the flooded one.
+    @Test func cardTitlesKeepTheirContrast() {
+        let night = SeascapeRGB(0.952, 0.948, 0.928).luminance
+        let day = SeascapeRGB(0.110, 0.100, 0.088).luminance
+        func contrast(_ a: Double, _ b: Double) -> Double { (max(a, b) + 0.05) / (min(a, b) + 0.05) }
+        for mood in SeascapeMood.allCases {
+            for isDark in [true, false] {
+                let palette = SeascapePalette.palette(for: mood, isDark: isDark)
+                let text = isDark ? night : day
+                #expect(contrast(palette.cardFill.luminance, text) >= 7, "\(mood) dark \(isDark)")
+                #expect(contrast(palette.tideFill.luminance, text) >= 4.5, "\(mood) dark \(isDark)")
+                #expect(contrast(palette.skyTop.luminance, text) >= 7, "\(mood) dark \(isDark)")
+            }
+        }
+    }
+}
+
+// MARK: - Tapping a card
+
+@MainActor
+struct SoundTapTests {
+    private let rain = SoundAssetRegistry.asset(withID: "sample.rain.calming")!
+
+    @Test func tapsAddThenRemove() {
+        #expect(SoundTap.action(for: .asset(rain), in: [], canRemove: true) == .add)
+        let layer = SoundSource(asset: rain, volume: 0.5)
+        #expect(SoundTap.action(for: .asset(rain), in: [layer], canRemove: true) == .remove([layer]))
+        #expect(SoundTap.action(for: .asset(rain), in: [layer], canRemove: false) == .alreadyAdded)
+    }
+
+    @Test func legacyAndDuplicateLayersAllComeOut() {
+        let legacy = SoundSource(type: .rain, volume: 0.4)
+        let modern = SoundSource(asset: rain, volume: 0.5)
+        let other = SoundSource(type: .brownNoise, volume: 0.5)
+        #expect(SoundTap.action(for: .asset(rain), in: [legacy, other, modern], canRemove: true)
+            == .remove([legacy, modern]))
+    }
+
+    @Test func aFullMixTakesNoMoreButStillGivesBack() {
+        let full = SoundAssetRegistry.bundled.prefix(AudioConstants.maxSimultaneousSources)
+            .map { SoundSource(asset: $0, volume: 0.5) }
+        #expect(SoundTap.action(for: .generated(.pinkNoise), in: full, canRemove: true) == .mixFull)
+        #expect(SoundTap.action(for: .asset(SoundAssetRegistry.bundled[0]), in: full, canRemove: true)
+            == .remove([full[0]]))
+    }
+}
+
+// MARK: - Reset
+
+#if os(iOS)
+@MainActor
+@Suite(.serialized)
+struct SettingsResetTests {
+    @Test func resettingThePlayerTurnsDriftOffAndEmptiesTheMix() {
+        let viewModel = PlayerViewModel()
+        let before = viewModel.isDriftEnabled
+        defer { viewModel.isDriftEnabled = before }
+        viewModel.isDriftEnabled = true
+        viewModel.activeSources = [SoundSource(type: .brownNoise, volume: 0.5)]
+
+        SettingsView.resetPlayer(viewModel)
+
+        #expect(!viewModel.isDriftEnabled)
+        #expect(!AudioEngine.shared.isDriftEnabled)
+        #expect(viewModel.activeSources.isEmpty)
+    }
+
+    @Test(arguments: [(Float(0), 0.1), (0.21, 0.5), (0.5, 1.1), (1, 2.0)])
+    func fadersLandOnTheirSteps(level: Float, seconds: Double) {
+        #expect(abs(SettingsFader.value(at: level, in: 0.1...2, step: 0.1) - seconds) < 0.0001)
+    }
+
+    @Test func aVoiceOverStepMovesAFaderByOneStep() {
+        let range = 100.0...500, step = 10.0
+        for value in stride(from: 100.0, to: 500, by: step) {
+            let level = Float((value - 100) / 400) + Float(step / 400)
+            #expect(SettingsFader.value(at: level, in: range, step: step) == value + step)
+        }
+    }
+}
+#endif
+
+@MainActor
+struct SuggestedNameTests {
+    @Test(arguments: [
+        ("soundreality-fire-crackling-sound-499636.mp3", "Soundreality fire crackling sound"),
+        ("my_back_yard.m4a", "My back yard"),
+        ("Lo-fi beat.wav", "Lo-fi beat"),
+        ("Track 01.wav", "Track 01"),
+        ("123456.wav", "123456"),
+    ])
+    func tidiesFileNames(file: String, name: String) {
+        #expect(UserSoundLibrary.suggestedName(for: URL(fileURLWithPath: "/tmp/" + file)) == name)
     }
 }

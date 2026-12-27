@@ -30,7 +30,7 @@ enum PlayerWarning: Identifiable, Equatable {
     var title: String {
         switch self {
         case .headphonesRecommended: return "Headphones recommended"
-        case .beatSafety: return "A note on entrainment"
+        case .beatSafety: return "A note on beats and tones"
         case .binauralRouteDisconnect: return "Headphones disconnected"
         case .missingUserSounds: return "Some imported sounds are missing"
         }
@@ -108,7 +108,6 @@ final class PlayerViewModel {
     /// session restore). Layer lists key on it so a swap replaces the rows
     /// in one cut instead of fading old and new rows over each other.
     private(set) var mixGeneration = 0
-    var showMixer = false
     var showTimer = false
     var showSettings = false
     var activeWarning: PlayerWarning?
@@ -123,6 +122,16 @@ final class PlayerViewModel {
     /// The length the transport's timer chip starts with one tap: whatever
     /// `startTimer(duration:)` last ran, 25 minutes until then. Persisted.
     private(set) var lastTimerDuration: TimeInterval = TimerDuration.twentyFive.seconds
+
+    /// Whether each layer's level wanders slowly on its own (`LevelDrift`).
+    /// Persisted.
+    var isDriftEnabled: Bool {
+        didSet {
+            guard isDriftEnabled != oldValue else { return }
+            UserDefaults.standard.set(isDriftEnabled, forKey: PrefsKey.driftEnabled)
+            engine.setDriftEnabled(isDriftEnabled)
+        }
+    }
 
     /// Audio takes precedence when both fire in the same turn — audio errors
     /// are recoverable in-session; storage errors are launch-time facts the
@@ -167,7 +176,9 @@ final class PlayerViewModel {
     /// Tracked from `handleScenePhaseChange`. The timer chime only plays
     /// while active; in the background the scheduled notification already
     /// makes a sound.
-    @ObservationIgnored private var isSceneActive = true
+    /// False until a window says otherwise: a shortcut can launch Hush with
+    /// nothing on screen.
+    @ObservationIgnored private var isSceneActive = false
     @ObservationIgnored private var knownMissingAssetIDs: Set<String> = []
     /// Tracks whether the user has actively dismissed the missing-imports
     /// banner this session. Prevents `dismissWarning` → `refreshMissing…`
@@ -186,6 +197,9 @@ final class PlayerViewModel {
     @ObservationIgnored private static let lastTimerDurationKey = "lastTimerDuration"
 
     init() {
+        isDriftEnabled = UserDefaults.standard.bool(forKey: PrefsKey.driftEnabled)
+        engine.setDriftEnabled(isDriftEnabled)
+
         engine.onBinauralHeadphonesDisconnected = { [weak self] in
             guard let self else { return }
             withAnimation(HushMotion.slow) {
@@ -518,6 +532,9 @@ final class PlayerViewModel {
         if type == .speechMasking {
             source.maskingStrength = 0.5
         }
+        if type.characterControl != nil {
+            source.character = CharacterControl.defaultValue
+        }
 
         withAnimation(HushMotion.standard) {
             activeSources.append(source)
@@ -531,7 +548,9 @@ final class PlayerViewModel {
                            binauralFrequency: source.binauralFrequency,
                            toneFrequency: source.toneFrequency,
                            assetID: source.assetID,
-                           maskingStrength: source.maskingStrength)
+                           maskingStrength: source.maskingStrength,
+                           character: source.character,
+                           motion: source.motion)
         }
     }
 
@@ -637,7 +656,7 @@ final class PlayerViewModel {
 
     /// Re-attach an existing source after its backing file changed, keeping
     /// its UUID, volume, and position. Used by the "Missing — tap to relink"
-    /// affordance in MixerView. Every active layer sharing the asset is
+    /// affordance in the mix. Every active layer sharing the asset is
     /// re-attached, since they all read the same file.
     func relinkSource(_ source: SoundSource) {
         guard let current = activeSources.first(where: { $0.id == source.id }) else { return }
@@ -699,7 +718,9 @@ final class PlayerViewModel {
                          binauralFrequency: source.binauralFrequency,
                          toneFrequency: source.toneFrequency,
                          assetID: source.assetID,
-                         maskingStrength: source.maskingStrength)
+                         maskingStrength: source.maskingStrength,
+                         character: source.character,
+                         motion: source.motion)
     }
 
     func updateVolume(for source: SoundSource, volume: Float) {
@@ -725,6 +746,19 @@ final class PlayerViewModel {
         guard let idx = activeSources.firstIndex(where: { $0.id == source.id }) else { return }
         activeSources[idx].maskingStrength = strength
         engine.updateMaskingStrength(for: source.id, strength: strength)
+    }
+
+    func updateCharacter(for source: SoundSource, value: Float) {
+        guard let idx = activeSources.firstIndex(where: { $0.id == source.id }) else { return }
+        activeSources[idx].character = value
+        engine.updateCharacter(for: source.id, value: value)
+    }
+
+    func updateMotion(for source: SoundSource, value: LayerMotion) {
+        guard let idx = activeSources.firstIndex(where: { $0.id == source.id }),
+              activeSources[idx].type.supportsMotion else { return }
+        activeSources[idx].motion = value == .still ? nil : value
+        engine.updateMotion(for: source.id, value: value)
     }
 
     /// Surfaces the headphone and beat-safety warnings for any beat
@@ -802,7 +836,9 @@ final class PlayerViewModel {
         engine.currentPresetIcon = currentPreset?.icon
         engine.start()
         withAnimation(HushMotion.standard) {
-            isPlaying = true
+            // Not simply true: the system can refuse to start, as it does
+            // during a phone call.
+            isPlaying = engine.isPlaying
         }
         applyTimerFadeIfNeeded()
     }
@@ -854,7 +890,10 @@ final class PlayerViewModel {
 
     private func timerExpired() {
         clearPersistedTimerState()
-        cancelTimerNotification()
+        // In the background the notification is the announcement, and it's
+        // due this very second: canceling it here could leave the timer
+        // ending with no sign at all.
+        if isSceneActive { cancelTimerNotification() }
         let wasPlaying = isPlaying
         stop()
         // Reset the fade multiplier the expiring timer drove toward 0 —
@@ -879,7 +918,12 @@ final class PlayerViewModel {
     private static let timerChimeSoundID: SystemSoundID = 1007
 
     private func playChime() {
+        guard !AudioEngine.isSilent else { return }
+        #if os(macOS)
+        NSSound(named: "Glass")?.play()
+        #else
         AudioServicesPlaySystemSound(Self.timerChimeSoundID)
+        #endif
     }
 
     // MARK: - Timer Notification (fires when app is backgrounded)

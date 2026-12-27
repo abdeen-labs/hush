@@ -29,11 +29,15 @@ struct UndoToast: View {
         .seconds(voiceOverEnabled ? 12 : 5)
     }
 
+    private var shape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: HushRadius.lg, style: .continuous)
+    }
+
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: icon)
-                .font(.caption)
-                .foregroundStyle(HushPalette.textSecondary)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(HushPalette.textPrimary)
                 .accessibilityHidden(true)
             Text(message)
                 .font(.footnote)
@@ -42,21 +46,23 @@ struct UndoToast: View {
             Button(action: onUndo) {
                 Text("Undo")
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(HushPalette.accentSoft)
+                    .foregroundStyle(HushPalette.textPrimary)
                     .frame(minWidth: undoMinSize, minHeight: undoMinSize)
                     .contentShape(Rectangle())
             }
             .buttonStyle(HushPressButtonStyle())
             .accessibilityLabel(undoAccessibilityLabel)
         }
-        .padding(.leading, 14)
-        .padding(.trailing, 8)
-        .padding(.vertical, 4)
-        // Opaque: it floats over scrolling rows, which bled through the
-        // default translucent panel fill.
-        .hushPanel(radius: HushRadius.sm, fill: HushPalette.surface)
-        .padding(.horizontal, 20)
-        .padding(.bottom, 4)
+        .padding(.leading, 18)
+        .padding(.trailing, 14)
+        .padding(.vertical, 3)
+        // Mostly opaque: it floats over scrolling posters, and plain glass
+        // let their titles read through.
+        .background(HushPalette.surface.opacity(0.72), in: shape)
+        .hushGlass(in: shape)
+        .frame(maxWidth: 460)
+        .padding(.horizontal, 16)
+        .padding(.bottom, 8)
         .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
         .task(id: id) {
             AccessibilityNotification.Announcement(announcement).post()

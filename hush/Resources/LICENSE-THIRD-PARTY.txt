@@ -65,6 +65,17 @@ for commercial purposes, all without asking permission.
 
 Full text: https://creativecommons.org/publicdomain/zero/1.0/legalcode
 
+These recordings from Freesound (https://freesound.org) are CC0. Hush trims,
+levels, and loops them:
+
+- Forest Stream, by TRP: https://freesound.org/s/567730/
+- Lake Shore, by TRP: https://freesound.org/s/568819/
+- Pencil Writing, by TRP: https://freesound.org/s/577333/
+- Rain on Tin Roof, by cocaine: https://freesound.org/s/611424/
+- Cicadas, by eqko: https://freesound.org/s/645955/
+- Car Cabin, by blaukreuz: https://freesound.org/s/520999/
+- Cave Drips, by Selector: https://freesound.org/s/402929/
+
 
 4. Lottie — Apache License 2.0
 -----------------------------

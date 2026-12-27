@@ -1,3 +1,4 @@
+#if os(iOS)
 import Foundation
 import SwiftData
 import SwiftUI
@@ -493,3 +494,4 @@ struct ResolvedSceneListOrderTests {
         }
     }
 }
+#endif

@@ -1,3 +1,4 @@
+#if os(iOS)
 import Accessibility
 import SwiftUI
 import UniformTypeIdentifiers
@@ -33,7 +34,7 @@ struct UserSoundManagementView: View {
 
     var body: some View {
         ZStack {
-            HushBackdrop()
+            SheetBackdrop()
 
             if assets.isEmpty {
                 emptyState
@@ -44,29 +45,9 @@ struct UserSoundManagementView: View {
             if let importerError {
                 VStack {
                     Spacer()
-                    HStack(spacing: 10) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .font(.caption)
-                            .foregroundStyle(HushPalette.danger)
-                        Text(importerError)
-                            .font(.footnote)
-                            .foregroundStyle(HushPalette.textPrimary)
-                        Spacer(minLength: 8)
-                        Button {
-                            withAnimation(HushMotion.quick) { self.importerError = nil }
-                        } label: {
-                            Image(systemName: "xmark")
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(HushPalette.textSecondary)
-                                .frame(width: 44, height: 44)
-                                .contentShape(Rectangle())
-                        }
-                        .accessibilityLabel("Dismiss error")
+                    InlineErrorBar(message: importerError) {
+                        withAnimation(HushMotion.quick) { self.importerError = nil }
                     }
-                    .padding(.leading, 14)
-                    .padding(.vertical, 4)
-                    .padding(.trailing, 4)
-                    .hushPanel(radius: HushRadius.sm)
                     .padding(.horizontal, 20)
                     .padding(.bottom, 24)
                 }
@@ -139,15 +120,29 @@ struct UserSoundManagementView: View {
             Image(systemName: "music.note.list")
                 .font(.title2)
                 .foregroundStyle(HushPalette.textSecondary)
+                .accessibilityHidden(true)
             Text("No imported sounds yet")
-                .font(.headline)
+                .font(.system(.title3, design: .serif).weight(.semibold))
                 .foregroundStyle(HushPalette.textPrimary)
-            Text("Tap + above or open the mixer to add audio files from your device.")
+            Text("Add audio files of your own and mix them with everything else.")
                 .font(.subheadline)
                 .foregroundStyle(HushPalette.textSecondary)
                 .multilineTextAlignment(.center)
-                .padding(.horizontal, 32)
+            Button {
+                importerMode = .importNew
+                showImporter = true
+            } label: {
+                Text("Import a Sound")
+                    .font(.headline)
+                    .foregroundStyle(HushPalette.onAccent)
+                    .padding(.horizontal, 28)
+                    .frame(minHeight: 54)
+                    .background(HushPalette.accent, in: Capsule())
+            }
+            .buttonStyle(HushPrimaryButtonStyle())
+            .padding(.top, 12)
         }
+        .padding(.horizontal, 32)
     }
 
     @ViewBuilder private var listContent: some View {
@@ -196,7 +191,7 @@ struct UserSoundManagementView: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .hushPanel(radius: HushRadius.md)
+        .moodPanel()
     }
 
     private func showImporterError(_ message: String) {
@@ -215,13 +210,14 @@ private struct AssetRow: View {
     let onRelink: () -> Void
     let onDelete: () -> Void
 
+    @Environment(\.colorScheme) private var colorScheme
     @State private var showDeleteConfirmation = false
 
     var body: some View {
         HStack(spacing: 12) {
             ZStack {
                 Circle()
-                    .fill(HushPalette.raisedFill)
+                    .fill(SeascapePalette.palette(for: asset.category.mood, isDark: colorScheme == .dark).tideFill.color)
                     .frame(width: 42, height: 42)
                 Image(systemName: asset.iconOverride ?? asset.category.icon)
                     .font(.headline)
@@ -232,18 +228,12 @@ private struct AssetRow: View {
                 Text(asset.displayName)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(HushPalette.textPrimary)
-                    .lineLimit(1)
+                    .lineLimit(2)
 
-                HStack(spacing: 6) {
-                    Text(asset.category.rawValue)
-                    Text("·")
-                    Text(formatDuration(asset.durationSeconds))
-                    Text("·")
-                    Text(formatSize(asset.fileSizeBytes))
-                }
-                .font(.caption)
-                .foregroundStyle(HushPalette.textSecondary)
-                .monospacedDigit()
+                Text("\(asset.category.rawValue) · \(formatDuration(asset.durationSeconds)) · \(formatSize(asset.fileSizeBytes))")
+                    .font(.caption)
+                    .foregroundStyle(HushPalette.textSecondary)
+                    .monospacedDigit()
             }
 
             Spacer(minLength: 8)
@@ -285,7 +275,7 @@ private struct AssetRow: View {
             .accessibilityLabel("More actions for \(asset.displayName)")
         }
         .padding(14)
-        .hushPanel(radius: HushRadius.md)
+        .moodPanel()
         .confirmationDialog(
             "Delete \(asset.displayName)?",
             isPresented: $showDeleteConfirmation,
@@ -319,3 +309,4 @@ struct ImportURL: Identifiable {
     let url: URL
     var id: String { url.absoluteString }
 }
+#endif

@@ -151,6 +151,19 @@ final class UserSoundLibrary {
 
     // MARK: - Import
 
+    /// A readable name from a file's name. Downloads are often called things
+    /// like "fire-crackling-sound-499636": drop the ID and use spaces. A name
+    /// that already has spaces was typed by a person and stays as it is.
+    static func suggestedName(for url: URL) -> String {
+        let name = url.deletingPathExtension().lastPathComponent
+        guard !name.contains(" ") else { return name }
+        var words = name.split(whereSeparator: { $0 == "-" || $0 == "_" }).map(String.init)
+        if words.count > 1, let last = words.last, last.count >= 4, last.allSatisfy(\.isNumber) { words.removeLast() }
+        guard let first = words.first else { return name }
+        words[0] = first.prefix(1).uppercased() + first.dropFirst()
+        return words.joined(separator: " ")
+    }
+
     /// Copies the file at `sourceURL` into the app library and creates a
     /// `UserSoundAsset` record. The source URL must be readable — if it's
     /// from `.fileImporter`, call `startAccessingSecurityScopedResource()`
@@ -214,7 +227,7 @@ final class UserSoundLibrary {
         let size = (try? FileManager.default.attributesOfItem(atPath: destination.path)[.size] as? Int64) ?? 0
         let trimmedName = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
         let resolvedName = trimmedName.isEmpty
-            ? sourceURL.deletingPathExtension().lastPathComponent
+            ? Self.suggestedName(for: sourceURL)
             : trimmedName
 
         let record = UserSoundAsset(

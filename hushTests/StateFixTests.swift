@@ -660,6 +660,10 @@ struct TimerChimeGatingTests {
         preservingDefaults([sessionKey, "timerPlayChimeOnEnd", "timerEndDate", "timerDuration"]) {
             let vm = PlayerViewModel()
             vm.timerState.playChimeOnEnd = true
+            #expect(vm.shouldChimeOnTimerEnd(wasPlaying: true) == false,
+                    "Launched by a shortcut, with no window yet")
+
+            vm.handleScenePhaseChange(.active)
             #expect(vm.shouldChimeOnTimerEnd(wasPlaying: true))
 
             vm.handleScenePhaseChange(.background)
