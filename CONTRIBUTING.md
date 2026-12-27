@@ -74,4 +74,4 @@ Want to add a new sound? Open an issue with:
 
 ## License
 
-By contributing, you agree that your contributions will be licensed under GPL v3.0.
+By contributing, you agree that your contributions will be licensed under GPL v3.0, and that they can ship in the App Store version of Hush.
