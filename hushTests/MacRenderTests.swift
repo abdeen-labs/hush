@@ -26,9 +26,12 @@ struct MacRenderTests {
     private final class OffscreenWindow: NSWindow {
         override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
         override var canBecomeKey: Bool { true }
-        // Drawn as the window in front, without taking the front from anyone.
-        override var isKeyWindow: Bool { true }
-        override var isMainWindow: Bool { true }
+        /// Really in front, as in the App Store pictures. Otherwise drawn
+        /// nearly like it, without taking the front from anyone: the window
+        /// buttons and the toolbar still look inactive.
+        var takesFocus = false
+        override var isKeyWindow: Bool { takesFocus ? super.isKeyWindow : true }
+        override var isMainWindow: Bool { takesFocus ? super.isMainWindow : true }
     }
 
     private final class Leftovers {
@@ -71,7 +74,7 @@ struct MacRenderTests {
 
     private func shoot(
         _ name: String, _ view: some View, stage: Stage, size: CGSize?, dark: Bool, titled: Bool = true,
-        settle: Double = 2.2, then: ((NSWindow) async throws -> Void)? = nil
+        focused: Bool = false, settle: Double = 2.2, then: ((NSWindow) async throws -> Void)? = nil
     ) async throws {
         let controller = NSHostingController(rootView: view
             .environment(stage.library)
@@ -86,10 +89,27 @@ struct MacRenderTests {
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         if let size { window.setContentSize(size) }
         window.setFrameOrigin(NSPoint(x: -6000, y: 200))
-        window.orderBack(nil)
+        window.takesFocus = focused
+        if focused {
+            try await Self.comeToFront()
+            window.makeKeyAndOrderFront(nil)
+        } else {
+            window.orderBack(nil)
+        }
         defer { window.close() }
         try await Task.sleep(for: .seconds(settle))
         if let then { try await then(window); try await Task.sleep(for: .seconds(1.2)) }
+        if focused {
+            // Opening the app again also brings up its own window, after ours.
+            for _ in 0..<8 {
+                try await Self.comeToFront()
+                window.makeKeyAndOrderFront(nil)
+                try await Task.sleep(for: .seconds(0.5))
+                if window.isKeyWindow, window.isMainWindow { break }
+            }
+            let state = "active \(NSApplication.shared.isActive), key \(window.isKeyWindow), main \(window.isMainWindow)"
+            try #require(NSApplication.shared.isActive && window.isKeyWindow && window.isMainWindow, "\(name) lost focus: \(state)")
+        }
         let image = try #require(Self.capture(window), "no picture of \(name)")
         let png = try #require(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
         Attachment.record(png, named: "\(name).png")
@@ -98,6 +118,17 @@ struct MacRenderTests {
                 Attachment.record(png, named: "\(name)-child.png")
             }
         }
+    }
+
+    /// An app started from Xcode's tools can't bring itself forward. Opening
+    /// it again, as from the Dock, can.
+    private static func comeToFront() async throws {
+        guard !NSApplication.shared.isActive else { return }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = true
+        _ = try await NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration)
+        for _ in 0..<50 where !NSApplication.shared.isActive { try await Task.sleep(for: .seconds(0.1)) }
+        try #require(NSApplication.shared.isActive, "Hush couldn't come to the front")
     }
 
     /// Share of its time the main thread spends working, over two seconds.
@@ -125,6 +156,46 @@ struct MacRenderTests {
         model.isLibraryShown = true
         try await shoot("library-\(look)", MacMainView(model: model), stage: stage, size: CGSize(width: 1240, height: 760), dark: dark)
         model.isLibraryShown = false
+    }
+
+    /// The captures behind the App Store pictures, named as
+    /// `AppStore/render_screenshots.py` expects them. Takes the focus while it
+    /// runs, and gives it back.
+    @Test func storeShots() async throws {
+        let front = NSWorkspace.shared.frontmostApplication
+        defer { front?.activate() }
+        let stage = try makeStage()
+        let model = stage.model
+        let player = model.player
+        let size = CGSize(width: 1020, height: 640)
+        func load(_ name: String) throws {
+            let preset = try mix(name)
+            player.replaceActiveSources(with: preset.sources, preset: preset, animated: false)
+            player.isPlaying = true
+            player.activeWarning = nil
+        }
+        try load("Rainy Day")
+        try await shoot("store-window", MacMainView(model: model), stage: stage, size: size, dark: true, focused: true)
+        try load("Coffee Shop")
+        model.isLibraryShown = true
+        try await shoot("store-library", MacMainView(model: model), stage: stage, size: CGSize(width: 1180, height: 740), dark: true, focused: true)
+        model.isLibraryShown = false
+        try load("Forest")
+        try await shoot("store-panel", MacMenuBarPanel(model: model), stage: stage, size: nil, dark: true, titled: false)
+        try load("Lagoon")
+        player.timerState.start(duration: 2700, now: .now.addingTimeInterval(-1210))
+        player.timerState.syncRemaining()
+        try await shoot("store-timer", MacMainView(model: model), stage: stage, size: size, dark: true, focused: true)
+        player.timerState.clear()
+        try load("Calm")
+        try await shoot("store-light", MacMainView(model: model), stage: stage, size: size, dark: false, focused: true)
+
+        let rep = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 144, pixelsHigh: 144, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        MacMenuBarIcon.playing.draw(in: NSRect(x: 0, y: 0, width: 144, height: 144))
+        NSGraphicsContext.restoreGraphicsState()
+        Attachment.record(try #require(rep.representation(using: .png, properties: [:])), named: "store-icon.png")
     }
 
     @Test(arguments: [true, false]) func panel(dark: Bool) async throws {
