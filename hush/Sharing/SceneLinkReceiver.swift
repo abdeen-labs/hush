@@ -8,15 +8,24 @@ extension View {
     /// - Parameter isReady: false while something covers the window (the
     ///   launch animation); a link that arrives meanwhile waits. It also waits
     ///   for a new listener to finish the welcome.
+    ///   - onOpen: runs just before the confirmation shows. A window shows one
+    ///   sheet at a time, so close any that hold nothing unsaved; one that
+    ///   stays open keeps its place and the confirmation waits.
     ///   - onAdd: runs after a scene is added to My Scenes.
-    func opensSceneLinks(in player: PlayerViewModel, isReady: Bool = true, onAdd: @escaping () -> Void = {}) -> some View {
-        modifier(SceneLinkReceiver(player: player, canPresent: isReady, onAdd: onAdd))
+    func opensSceneLinks(
+        in player: PlayerViewModel,
+        isReady: Bool = true,
+        onOpen: @escaping () -> Void = {},
+        onAdd: @escaping () -> Void = {}
+    ) -> some View {
+        modifier(SceneLinkReceiver(player: player, canPresent: isReady, onOpen: onOpen, onAdd: onAdd))
     }
 }
 
 private struct SceneLinkReceiver: ViewModifier {
     let player: PlayerViewModel
     let canPresent: Bool
+    let onOpen: () -> Void
     let onAdd: () -> Void
 
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
@@ -47,10 +56,7 @@ private struct SceneLinkReceiver: ViewModifier {
     private func open(_ url: URL) {
         do throws(SceneLink.ReadError) {
             let link = try SceneLink(url)
-            // A window shows one sheet at a time. Close the two that hold
-            // nothing unsaved; any other keeps its place and this one waits.
-            player.showTimer = false
-            player.showSettings = false
+            onOpen()
             received = ReceivedScene(link: link)
         } catch {
             showsUnreadable = error == .unreadable
@@ -176,7 +182,7 @@ struct SceneLinkSheet: View {
         .layoutPriority(1)
 
         Button {
-            player.loadPreset(owned ?? scene)
+            player.startScene(owned ?? scene)
             dismiss()
         } label: {
             label("Play", systemImage: "play.fill")

@@ -11,6 +11,7 @@ struct RootView: View {
     let player: PlayerViewModel
     let storageFailureMessage: String?
 
+    @State private var window = WindowState()
     @Environment(LaunchCoordinator.self) private var launch
     @Environment(\.colorScheme) private var systemColorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -25,7 +26,7 @@ struct RootView: View {
         // base view and can never feed back into its geometry, so removing it
         // cannot nudge the first screen. ContentView is mounted unconditionally
         // either way, so it never transitions in.
-        ContentView(viewModel: player, storageFailureMessage: storageFailureMessage)
+        ContentView(viewModel: player, window: window, storageFailureMessage: storageFailureMessage)
             .overlay {
                 if launch.isOverlayPresented {
                     LaunchOverlay(
@@ -36,7 +37,7 @@ struct RootView: View {
                 }
             }
             .animation(reduceMotion ? nil : .easeOut(duration: 0.35), value: launch.isOverlayPresented)
-            .opensSceneLinks(in: player, isReady: !launch.isOverlayPresented)
+            .opensSceneLinks(in: player, isReady: !launch.isOverlayPresented, onOpen: window.closeSheets)
     }
 }
 

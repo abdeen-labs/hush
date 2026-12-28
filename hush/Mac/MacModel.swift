@@ -148,7 +148,7 @@ final class MacModel {
 
     func appDidResignActive() {
         player.handleScenePhaseChange(.background)
-        HushShortcuts.updateAppShortcutParameters()
+        player.shareScenesWithSystem()
         Task { await settleTimerAnnouncer() }
     }
 
@@ -232,7 +232,7 @@ final class MacModel {
     // MARK: - Scenes
 
     func play(_ preset: Preset) {
-        player.loadPreset(preset)
+        player.startScene(preset)
     }
 
     func loadFirstSceneWithoutPlaying() {

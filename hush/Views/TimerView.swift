@@ -40,7 +40,7 @@ struct TimerView: View {
         let palette = viewModel.palette(for: colorScheme)
 
         NavigationStack {
-            ScrollView(showsIndicators: false) {
+            ScrollView {
                 VStack(spacing: 20) {
                     time
                         .frame(maxWidth: .infinity, minHeight: skyHeight / 2, alignment: .leading)
@@ -55,11 +55,12 @@ struct TimerView: View {
                 .padding(.horizontal, 24)
                 .padding(.bottom, 28)
             }
+            .scrollIndicators(.hidden)
             .background(alignment: .top) { sea(palette) }
             .background(palette.waves[3].color.ignoresSafeArea())
             .navigationTitle("Timer")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(.hidden, for: .navigationBar)
+            .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }

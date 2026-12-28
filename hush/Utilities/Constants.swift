@@ -30,6 +30,8 @@ enum PrefsKey {
     nonisolated static let renamedBuiltInPresets = "renamedBuiltInPresets"
     /// The user's scene order, JSON `[UUID]` (`SceneOrderStore`).
     nonisolated static let sceneOrder = "sceneOrder"
+    /// IDs of the scenes in Spotlight (`SceneIndexer`).
+    nonisolated static let indexedScenes = "indexedScenes"
     nonisolated static let beatSafetySeen = "hasSeenBeatSafetyWarning"
     nonisolated static let driftEnabled = "driftEnabled"
 }

@@ -5,7 +5,7 @@ import SwiftData
 import AVFoundation
 
 struct SettingsView: View {
-    let viewModel: PlayerViewModel
+    @Bindable var viewModel: PlayerViewModel
 
     @AppStorage("autoResumeLast") private var autoResumeLast = false
     @AppStorage("mixWithOtherAudio") private var mixWithOtherAudio = true
@@ -96,7 +96,7 @@ struct SettingsView: View {
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(isTitleInBar ? .automatic : .hidden, for: .navigationBar)
+            .toolbarBackgroundVisibility(isTitleInBar ? .automatic : .hidden, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .principal) {
                     Text("Settings")
@@ -184,10 +184,7 @@ struct SettingsView: View {
     private var soundSection: some View {
         section("Sound") {
             VStack(spacing: 0) {
-                Toggle(isOn: Binding(
-                    get: { viewModel.isDriftEnabled },
-                    set: { viewModel.isDriftEnabled = $0 }
-                )) {
+                Toggle(isOn: $viewModel.isDriftEnabled) {
                     SettingsLabel("Drift", icon: "water.waves",
                                   detail: "Each sound's level slowly rises and falls on its own.")
                 }

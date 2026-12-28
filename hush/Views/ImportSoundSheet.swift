@@ -150,7 +150,7 @@ struct ImportSoundSheet: View {
             MoodSectionHeader("Category")
 
             ScrollViewReader { proxy in
-                ScrollView(.horizontal, showsIndicators: false) {
+                ScrollView(.horizontal) {
                     HStack(spacing: 8) {
                         ForEach(SoundCategory.allCases) { cat in
                             Button { category = cat } label: {
@@ -162,6 +162,7 @@ struct ImportSoundSheet: View {
                         }
                     }
                 }
+                .scrollIndicators(.hidden)
                 .contentMargins(.horizontal, 20, for: .scrollContent)
                 .padding(.horizontal, -20)
                 // The guess from the file name can land off screen.

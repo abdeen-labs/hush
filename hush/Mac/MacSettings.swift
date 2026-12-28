@@ -104,7 +104,7 @@ struct MacSoundSettings: View {
                             .frame(width: 48, alignment: .trailing)
                     }
                 }
-                Toggle(isOn: Binding(get: { model.player.isDriftEnabled }, set: { model.player.isDriftEnabled = $0 })) {
+                Toggle(isOn: Bindable(model.player).isDriftEnabled) {
                     Text("Drift")
                     Text("Each level wanders slowly on its own.")
                 }

@@ -1,3 +1,4 @@
+import AppIntents
 import SwiftUI
 import SwiftData
 import AudioToolbox
@@ -114,8 +115,6 @@ final class PlayerViewModel {
     /// One mix is giving way to the next. The engine stops and starts in
     /// between, which isn't a pause to anyone listening or looking.
     @ObservationIgnored private var isSwappingMix = false
-    var showTimer = false
-    var showSettings = false
     var activeWarning: PlayerWarning?
     var errorMessage: String?
     /// One-shot data persistence failure surfaced by HushApp's ModelContainer
@@ -153,6 +152,10 @@ final class PlayerViewModel {
         storageFailureMessage = nil
     }
 
+    /// The window that shows `activeAlert`. The player is shared, so without
+    /// this every window open on an iPad would show the same alert.
+    private(set) var alertWindow: UUID?
+
     /// Clears all in-memory playback state. Used by Settings → Reset to
     /// return to a clean slate without tearing down the singleton ViewModel.
     func clearSession() {
@@ -180,12 +183,22 @@ final class PlayerViewModel {
     /// The app's main SwiftData context, for reading SavedPresets outside a
     /// view (remote next/previous, session restore). Bound by ContentView.
     @ObservationIgnored private var modelContext: ModelContext?
-    /// Tracked from `handleScenePhaseChange`. The timer chime only plays
-    /// while active; in the background the scheduled notification already
-    /// makes a sound.
+    /// The windows in front, tracked from `handleScenePhaseChange`. An iPad
+    /// can have several, and one going away says nothing about the others.
+    @ObservationIgnored private var activeWindows: Set<UUID> = []
+    /// The timer chime only plays while active; in the background the
+    /// scheduled notification already makes a sound.
     /// False until a window says otherwise: a shortcut can launch Hush with
     /// nothing on screen.
-    @ObservationIgnored private var isSceneActive = false
+    private var isSceneActive: Bool { !activeWindows.isEmpty }
+    /// Stands in for the window where there's only ever one (the Mac).
+    nonisolated static let onlyWindow = UUID()
+    @ObservationIgnored private var hasTriedAutoResume = false
+    @ObservationIgnored private var hasReportedStorageFailure = false
+    /// Tells the system a scene was played in the app. Replaced in tests.
+    @ObservationIgnored var donateScene: (SceneEntity) -> Void = { scene in
+        IntentDonationManager.shared.donate(intent: PlaySceneIntent(scene: scene))
+    }
     @ObservationIgnored private var knownMissingAssetIDs: Set<String> = []
     /// Tracks whether the user has actively dismissed the missing-imports
     /// banner this session. Prevents `dismissWarning` → `refreshMissing…`
@@ -1114,24 +1127,51 @@ final class PlayerViewModel {
         return true
     }
 
-    func handleScenePhaseChange(_ phase: ScenePhase) {
+    /// Resumes the last mix when the setting asks for it. Once per launch: a
+    /// second window must not replace what's playing.
+    func autoResumeIfNeeded(defaults: UserDefaults = .standard) {
+        guard !hasTriedAutoResume, defaults.bool(forKey: "hasCompletedOnboarding"),
+              defaults.bool(forKey: "autoResumeLast") else { return }
+        hasTriedAutoResume = true
+        if restoreLastSession() { play() }
+    }
+
+    /// Once per launch, so a new window doesn't repeat a dismissed alert.
+    func reportStorageFailure(_ message: String) {
+        guard !hasReportedStorageFailure else { return }
+        hasReportedStorageFailure = true
+        storageFailureMessage = message
+    }
+
+    /// Every window reports its own phase under its own ID.
+    func handleScenePhaseChange(_ phase: ScenePhase, in window: UUID = onlyWindow) {
         switch phase {
         case .active:
             // Refresh before marking active: a timer that ran out while we
             // were away already sounded its notification — no late chime.
             refreshTimerState()
-            isSceneActive = true
+            activeWindows.insert(window)
+            settleAlertWindow(preferring: window)
             removeDeliveredTimerNotifications()
             if timerState.isRunning {
                 startTimerUpdates()
             }
         case .inactive, .background:
-            isSceneActive = false
+            activeWindows.remove(window)
+            settleAlertWindow(preferring: window)
             saveLastSession()
             persistTimerState()
         @unknown default:
             break
         }
+    }
+
+    /// An alert stays in its window while that window is in front, and moves
+    /// to another one when it isn't. With none in front it waits.
+    private func settleAlertWindow(preferring window: UUID) {
+        if let alertWindow, activeWindows.contains(alertWindow) { return }
+        guard let next = activeWindows.contains(window) ? window : activeWindows.first else { return }
+        alertWindow = next
     }
 
     func persistTimerPreferences() {

@@ -1,4 +1,5 @@
 import AppIntents
+import CoreSpotlight
 
 // Siri and Shortcuts: "Play <scene> in Hush" starts any scene in the user's
 // list, built-in or saved. The intent runs in the app process. When Hush
@@ -12,13 +13,15 @@ import AppIntents
 
 // MARK: - Scene entity
 
-nonisolated struct SceneEntity: AppEntity {
+nonisolated struct SceneEntity: IndexedEntity {
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Scene"
     static var defaultQuery: SceneQuery { SceneQuery() }
 
     let id: UUID
     let name: String
     let icon: String
+    /// The names of the sounds in it, so Spotlight finds a scene by those too.
+    let sounds: [String]
 
     var displayRepresentation: DisplayRepresentation {
         DisplayRepresentation(title: "\(name)", image: .init(systemName: icon))
@@ -29,7 +32,24 @@ nonisolated struct SceneEntity: AppEntity {
         id = preset.id
         name = preset.name
         icon = preset.icon
+        sounds = preset.sources.map(\.displayName)
     }
+
+    var attributeSet: CSSearchableItemAttributeSet {
+        let attributes = defaultAttributeSet
+        attributes.contentDescription = sounds.formatted(.list(type: .and))
+        attributes.keywords = sounds
+        return attributes
+    }
+
+    /// Everything Spotlight shows, to tell whether it's out of date.
+    struct Summary: Equatable {
+        let name: String
+        let icon: String
+        let sounds: [String]
+    }
+
+    var summary: Summary { Summary(name: name, icon: icon, sounds: sounds) }
 }
 
 struct SceneQuery: EntityStringQuery {
@@ -69,6 +89,62 @@ struct SceneQuery: EntityStringQuery {
         let exactIDs = Set(exact.map(\.id))
         return exact + matches.filter { !exactIDs.contains($0.id) }
     }
+
+    /// Scenes for something said to Siri, which may name a scene ("Rainy
+    /// Night") or only a sound in one ("some rain"). A name match wins.
+    /// Otherwise the scenes that share the most words come first, with words
+    /// in the name counting double. Internal for tests.
+    @MainActor
+    static func scenes(forRequest request: String, in scenes: [Preset]) -> [Preset] {
+        let named = Self.scenes(matching: request, in: scenes)
+        guard named.isEmpty else { return named }
+        let asked = words(in: request).filter { $0.count > 2 && !fillerWords.contains($0) }
+        guard !asked.isEmpty else { return [] }
+
+        let scored = scenes.map { scene in
+            let name = words(in: scene.name)
+            let sounds = scene.sources.flatMap { words(in: $0.displayName) }
+            let score = asked.reduce(0) { total, word in
+                total + (matches(word, in: name) ? 2 : 0) + (matches(word, in: sounds) ? 1 : 0)
+            }
+            return (scene: scene, score: score)
+        }
+        // The offset keeps equal scores in the user's order.
+        return scored.enumerated()
+            .filter { $0.element.score > 0 }
+            .sorted { ($1.element.score, $0.offset) < ($0.element.score, $1.offset) }
+            .map(\.element.scene)
+    }
+
+    private static let fillerWords: Set<String> = [
+        "and", "for", "hush", "play", "scene", "scenes", "some", "sound", "sounds", "the", "with",
+    ]
+
+    private static func words(in text: String) -> [String] {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+            .split { !$0.isLetter && !$0.isNumber }
+            .map(String.init)
+    }
+
+    /// Whole words or their beginnings, so "rain" finds Rainfall and "rainy"
+    /// finds Rain, but "rain" doesn't find Train.
+    private static func matches(_ word: String, in words: [String]) -> Bool {
+        words.contains { $0.hasPrefix(word) || ($0.count > 3 && word.hasPrefix($0)) }
+    }
+}
+
+/// Lets the system ask for the scenes again when it loses its index.
+@available(iOS 27.0, macOS 27.0, *)
+extension SceneQuery: IndexedEntityQuery {
+    @MainActor
+    func reindexEntities(for identifiers: [UUID], indexDescription: CSSearchableIndexDescription) async throws {
+        try await SceneIndexer.index.indexAppEntities(entities(for: identifiers))
+    }
+
+    @MainActor
+    func reindexAllEntities(indexDescription: CSSearchableIndexDescription) async throws {
+        try await SceneIndexer.index.indexAppEntities(suggestedEntities())
+    }
 }
 
 // MARK: - Play Scene
@@ -103,6 +179,37 @@ struct PlaySceneIntent: AudioPlaybackIntent {
     }
 }
 
+// MARK: - Open Scene
+
+/// What tapping a scene in Spotlight does: opens Hush with it playing.
+struct OpenSceneIntent: OpenIntent {
+    static let title: LocalizedStringResource = "Open Scene"
+    static let description = IntentDescription("Opens Hush and plays one of your scenes.")
+
+    @Parameter(title: "Scene")
+    var target: SceneEntity
+
+    @Dependency private var player: PlayerViewModel
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Open \(\.$target)")
+    }
+
+    init() {}
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        guard player.playScene(id: target.id) != nil else {
+            throw SceneIntentError.sceneNotFound(name: target.name)
+        }
+        #if os(macOS)
+        // Launching Hush doesn't bring back a window that was closed.
+        MacModel.shared?.showMainWindow()
+        #endif
+        return .result()
+    }
+}
+
 nonisolated enum SceneIntentError: Error, CustomLocalizedStringResourceConvertible {
     case sceneNotFound(name: String)
 
@@ -118,8 +225,7 @@ nonisolated enum SceneIntentError: Error, CustomLocalizedStringResourceConvertib
 
 /// Siri phrases that work with no setup. Every phrase must name the app.
 /// Scene names in phrases come from `SceneQuery.suggestedEntities()` and
-/// refresh when `updateAppShortcutParameters()` runs (launch and
-/// backgrounding).
+/// refresh when `shareScenesWithSystem()` runs (launch and backgrounding).
 nonisolated struct HushShortcuts: AppShortcutsProvider {
     @AppShortcutsBuilder static var appShortcuts: [AppShortcut] {
         AppShortcut(

@@ -9,7 +9,7 @@ struct MacTransport: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Toggle(isOn: Binding(get: { player.isDriftEnabled }, set: { player.isDriftEnabled = $0 })) {
+            Toggle(isOn: Bindable(player).isDriftEnabled) {
                 Label("Drift", systemImage: "water.waves")
             }
             .toggleStyle(MacDockToggleStyle())

@@ -64,7 +64,7 @@ struct SaveSceneSheet: View {
             ZStack {
                 HushBackdrop()
 
-                ScrollView(showsIndicators: false) {
+                ScrollView {
                     VStack(spacing: 24) {
                         poster
 
@@ -102,6 +102,7 @@ struct SaveSceneSheet: View {
                     .padding(.top, 16)
                     .padding(.bottom, 28)
                 }
+                .scrollIndicators(.hidden)
                 .scrollDismissesKeyboard(.immediately)
             }
             .navigationTitle("Save Scene")

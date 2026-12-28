@@ -45,13 +45,18 @@ Audio-thread code is `nonisolated` and must not allocate, lock or retain. Render
 - `PlayerViewModel` (`@Observable`, main actor): active layers, playback, scenes, timer, session, Now Playing.
 - `Seascape/`: `SeascapeState` reads a mix into a mood and weather; `Seascape.metal` draws it from one animatable vector (the field order is shared). `MixSeascape` is the live one, `SceneArt` the still.
 - `Views/`: iPhone and iPad screens (`Views/Player/` is the home screen), shared controls and `HushTheme`. `Mac/`: the Mac app, around `MacModel` and `MacSceneStore`. Shared components must work on both.
+- An iPad can show several windows on the one shared player. What opens in a single window goes in `WindowState`; each window reports its scene phase under its own ID, and `alertWindow` picks the one that shows alerts.
 - `Intents/`, `LiveActivity/`, `Sharing/`: Shortcuts, the timer's Live Activity, scene links. Links are `https://hush.abdeen.dev/scene#...` and `hush://scene?...`; anything read from one is untrusted.
+
+- Scenes and the system: `SceneIndexer` keeps Spotlight current, `startScene` donates what's played in the app, and `SiriAudioIntents` adopts Apple's audio schema on OS 27, whose names and shapes are fixed.
 
 ### Key Constraints
 
 - `AudioEngine` asserts the main thread for all public API (`assertMainThread`).
 - Binaural beats need headphones; the engine pauses and warns when they disconnect. They can't have motion, which would mix the two ears.
 - Never remove a `SoundType` case or change its raw value, a `TonePreset`/`BinauralRange` value, an asset ID or a built-in scene's UUID: saved scenes depend on them.
+- Never rename an intent or entity type, or change an entity's ID: people's shortcuts depend on them.
+- Enhanced Security is on: `ENABLE_ENHANCED_SECURITY` for all targets, plus the `hardened-process` keys in both entitlement files. Packages must build for arm64e too (`WorkspaceSettings.xcsettings`), which leaves them without an Intel slice, so Lottie is linked on iOS only.
 - No claims about health, sleep, focus or the brain in anything people read. "Brain Sounds" is only a section name.
 - No stylized wordmarks or letter icons; the mark is the moon over waves.
 - Every recording needs its source and license in `Resources/LICENSE-THIRD-PARTY.txt`.

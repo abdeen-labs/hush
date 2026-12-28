@@ -50,7 +50,7 @@ Sixteen to start with. Edit them, save your own, put them in order, and share on
 `Focus` `Deep Work` `Sleep` `Calm` `Storm` `Speech Mask` `Pulse` `Coffee Shop` `Rainy Day` `Forest` `Cozy` `Night Flight` `Lagoon` `Temple Rain` `Lake House` `Road Trip`
 
 ### Shortcuts and Siri
-Play a scene, start a timer, pause or stop, by voice or from the Shortcuts app.
+Play a scene, start a timer, pause or stop, by voice or from the Shortcuts app. Scenes turn up in Spotlight too.
 
 ---
 

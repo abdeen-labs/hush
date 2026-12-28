@@ -10,6 +10,7 @@ import SwiftData
 /// the layers, the dock) read it themselves.
 struct PlayerView: View {
     @Bindable var viewModel: PlayerViewModel
+    @Bindable var window: WindowState
     /// Onboarding's sea, when it was just here: this one carries on from it.
     var opening: SeascapeOpening?
 
@@ -82,11 +83,14 @@ struct PlayerView: View {
     /// sea stays in view around it.
     private var isSeaCovered: Bool {
         guard sizeClass == .compact else { return false }
-        return viewModel.showSettings
+        return window.showSettings
             || isSceneEditorOpen
-            || (viewModel.showTimer && timerDetent == .large)
+            || (window.showTimer && timerDetent == .large)
             || showAddSound
     }
+
+    /// One window at a time: the player, and so its alert, is shared.
+    private var showsAlerts: Bool { viewModel.alertWindow == window.id }
 
     var body: some View {
         let layout = paneLayout
@@ -152,12 +156,12 @@ struct PlayerView: View {
         .onChange(of: viewModel.lastRemovedLayer?.id) { _, id in
             if id != nil { hiddenSceneUndo = nil }
         }
-        .sheet(isPresented: $viewModel.showTimer) {
+        .sheet(isPresented: $window.showTimer) {
             TimerView(viewModel: viewModel, choosingDuration: timerSheetChoosesDuration)
                 .presentationDetents([.medium, .large], selection: $timerDetent)
                 .presentationDragIndicator(.visible)
         }
-        .sheet(isPresented: $viewModel.showSettings) {
+        .sheet(isPresented: $window.showSettings) {
             SettingsView(viewModel: viewModel)
         }
         .sheet(isPresented: $showAddSound) {
@@ -184,8 +188,9 @@ struct PlayerView: View {
         .alert(
             viewModel.activeAlert?.title ?? "",
             isPresented: Binding(
-                get: { viewModel.activeAlert != nil },
-                set: { if !$0 { viewModel.dismissActiveAlert() } }
+                get: { showsAlerts && viewModel.activeAlert != nil },
+                // An alert leaving for another window isn't a dismissal.
+                set: { if !$0, showsAlerts { viewModel.dismissActiveAlert() } }
             ),
             presenting: viewModel.activeAlert
         ) { _ in
@@ -200,7 +205,7 @@ struct PlayerView: View {
     /// iPhone, iPhone Duo closed, and any space too narrow (or folded the
     /// wrong way) for two panes.
     private var singleColumn: some View {
-        ScrollView(showsIndicators: false) {
+        ScrollView {
             VStack(spacing: 32) {
                 mix
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { old, new in
@@ -218,6 +223,7 @@ struct PlayerView: View {
             .frame(maxWidth: contentMaxWidth)
             .frame(maxWidth: .infinity)
         }
+        .scrollIndicators(.hidden)
         .scrollPosition($scrollPosition)
         .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { _, geometry in
             // A reference write, not @State: this runs every scroll frame.
@@ -230,26 +236,28 @@ struct PlayerView: View {
 
     /// Leading pane in the split: the mix and its transport.
     private var playerPane: some View {
-        ScrollView(showsIndicators: false) {
+        ScrollView {
             mix
                 .padding(.horizontal, 20)
                 .padding(.bottom, 20)
                 .frame(maxWidth: 600)
                 .frame(maxWidth: .infinity)
         }
+        .scrollIndicators(.hidden)
         .modifier(MixPaneChrome(scroll: scroll) { bottomBar } banner: { warningBanner })
     }
 
     /// Trailing pane in the split: the scenes, scrolling on their own, with
     /// Settings at the end of their header row.
     private var scenesPane: some View {
-        ScrollView(showsIndicators: false) {
+        ScrollView {
             presetSelector(headerTrailingInset: Self.settingsButtonSize + 4)
                 .overlay(alignment: .topTrailing) { settingsButton }
                 .padding(.horizontal, 20)
                 .padding(.top, 8)
                 .padding(.bottom, 20)
         }
+        .scrollIndicators(.hidden)
     }
 
     private var mix: some View {
@@ -276,7 +284,7 @@ struct PlayerView: View {
         PresetSelector(
             onSelect: { preset in
                 sceneListAnchor.armForSceneSwap()
-                viewModel.loadPreset(preset)
+                viewModel.startScene(preset)
             },
             onRandom: {
                 sceneListAnchor.armForSceneSwap()
@@ -290,12 +298,15 @@ struct PlayerView: View {
             headerTrailingInset: headerTrailingInset,
             isEditorOpen: $isSceneEditorOpen
         )
+        // The scroll view around it hides its own indicators. The selector's
+        // sheets would inherit that.
+        .scrollIndicators(.automatic)
     }
 
     /// Scrolls away with the content it sits on, so it never covers a fader
     /// or a poster's menu.
     private var settingsButton: some View {
-        Button { viewModel.showSettings = true } label: {
+        Button { window.showSettings = true } label: {
             Image(systemName: "gearshape")
                 .font(.body.weight(.medium))
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
@@ -337,7 +348,7 @@ struct PlayerView: View {
             TransportDock(viewModel: viewModel, onSkip: holdScenesIfReading) { choosingDuration in
                 timerSheetChoosesDuration = choosingDuration
                 timerDetent = .medium
-                viewModel.showTimer = true
+                window.showTimer = true
             }
         }
         // A home indicator already holds the dock off the edge.

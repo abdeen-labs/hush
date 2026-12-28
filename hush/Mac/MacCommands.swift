@@ -107,7 +107,7 @@ private struct MacPlaybackMenu: View {
 
         Divider()
 
-        Toggle("Drift", isOn: Binding(get: { player.isDriftEnabled }, set: { player.isDriftEnabled = $0 }))
+        Toggle("Drift", isOn: Bindable(player).isDriftEnabled)
             .keyboardShortcut("d")
 
         Divider()

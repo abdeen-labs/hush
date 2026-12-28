@@ -1,6 +1,5 @@
 import SwiftUI
 import SwiftData
-import AppIntents
 import os.log
 
 private let appLogger = Logger(subsystem: "dev.abdeen.hush", category: "HushApp")
@@ -79,7 +78,7 @@ struct HushApp: App {
         _player = State(initialValue: player)
         player.registerForIntents()
         TimerActivityController.shared.follow(player)
-        HushShortcuts.updateAppShortcutParameters()
+        player.shareScenesWithSystem()
     }
 
     var body: some Scene {

@@ -69,7 +69,7 @@ struct ToneFrequencyPicker: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        ScrollView(.horizontal) {
             HStack(spacing: 8) {
                 ForEach(TonePreset.allCases) { preset in
                     let isSelected = selected == preset.frequency
@@ -82,6 +82,7 @@ struct ToneFrequencyPicker: View {
                 }
             }
         }
+        .scrollIndicators(.hidden)
         .sensoryFeedback(.selection, trigger: selected)
     }
 }
@@ -93,7 +94,7 @@ struct BinauralRangePicker: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        ScrollView(.horizontal) {
             HStack(spacing: 8) {
                 ForEach(BinauralRange.allCases) { range in
                     let isSelected = selected == range
@@ -106,6 +107,7 @@ struct BinauralRangePicker: View {
                 }
             }
         }
+        .scrollIndicators(.hidden)
         .sensoryFeedback(.selection, trigger: selected)
     }
 }
@@ -197,7 +199,7 @@ struct MotionPicker: View {
     }
 
     private var chips: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        ScrollView(.horizontal) {
             HStack(spacing: 8) {
                 ForEach(LayerMotion.allCases) { motion in
                     let isSelected = selection == motion
@@ -212,6 +214,7 @@ struct MotionPicker: View {
                 }
             }
         }
+        .scrollIndicators(.hidden)
     }
 }
 

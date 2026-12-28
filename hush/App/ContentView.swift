@@ -2,17 +2,16 @@
 import SwiftUI
 import SwiftData
 import UIKit
-import AppIntents
 
 struct ContentView: View {
     /// Owned by HushApp so shortcuts can drive it with no window open.
     let viewModel: PlayerViewModel
+    let window: WindowState
     @Environment(UserSoundLibrary.self) private var userSoundLibrary
     @Environment(\.modelContext) private var modelContext
     /// Optional so `#Preview` and any other host that doesn't run the launch
     /// sequence can still mount this view.
     @Environment(LaunchCoordinator.self) private var launchCoordinator: LaunchCoordinator?
-    @AppStorage("autoResumeLast") private var autoResumeLast = false
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
     @AppStorage("appearance") private var appearanceRaw: String = Appearance.system.rawValue
     @Environment(\.scenePhase) private var scenePhase
@@ -21,25 +20,19 @@ struct ContentView: View {
         Appearance(rawValue: appearanceRaw) ?? .system
     }
     let storageFailureMessage: String?
-    /// One-shot per launch — guarantees the storage-failure alert fires once
-    /// even though `.onAppear` can re-fire when the Group switches between
-    /// OnboardingView and PlayerView (or on scene resume).
-    @State private var storageFailureSurfaced = false
-    /// Same one-shot treatment for auto-resume: a re-fired onAppear must not
-    /// overwrite a session the user has since paused or changed.
-    @State private var autoResumeAttempted = false
     /// Onboarding's sea on its way to the player, which carries on from it.
     @State private var opening: SeascapeOpening?
 
-    init(viewModel: PlayerViewModel, storageFailureMessage: String? = nil) {
+    init(viewModel: PlayerViewModel, window: WindowState, storageFailureMessage: String? = nil) {
         self.viewModel = viewModel
+        self.window = window
         self.storageFailureMessage = storageFailureMessage
     }
 
     var body: some View {
         Group {
             if hasCompletedOnboarding {
-                PlayerView(viewModel: viewModel, opening: opening)
+                PlayerView(viewModel: viewModel, window: window, opening: opening)
             } else {
                 OnboardingView(onStart: startOnboardingScene) { sea in
                     opening = sea
@@ -53,17 +46,11 @@ struct ContentView: View {
             // SavedPresets for remote next/previous and session restore —
             // the same main context the selector's @Query reads.
             viewModel.bindModelContext(modelContext)
-            if let storageFailureMessage, !storageFailureSurfaced {
-                viewModel.storageFailureMessage = storageFailureMessage
-                storageFailureSurfaced = true
-            }
-            if hasCompletedOnboarding && autoResumeLast && !autoResumeAttempted {
-                autoResumeAttempted = true
-                if viewModel.restoreLastSession() {
-                    viewModel.play()
-                }
-            }
-            viewModel.handleScenePhaseChange(.active)
+            // Both happen once per launch, though this re-fires when the
+            // Group swaps views, on scene resume and in every new window.
+            if let storageFailureMessage { viewModel.reportStorageFailure(storageFailureMessage) }
+            viewModel.autoResumeIfNeeded()
+            viewModel.handleScenePhaseChange(.active, in: window.id)
             applyAppearance(appearance)
             // The first screen is mounted. The launch overlay holds its final
             // frame until this lands, then cuts away. Idempotent, because this
@@ -71,11 +58,9 @@ struct ContentView: View {
             launchCoordinator?.markFirstScreenReady()
         }
         .onChange(of: scenePhase) { _, newPhase in
-            viewModel.handleScenePhaseChange(newPhase)
+            viewModel.handleScenePhaseChange(newPhase, in: window.id)
             if newPhase == .active { applyAppearance(appearance) }
-            // Scenes added, renamed, or hidden this session become
-            // speakable in Siri phrases ("Play Rainy Day in Hush").
-            if newPhase == .background { HushShortcuts.updateAppShortcutParameters() }
+            if newPhase == .background { viewModel.shareScenesWithSystem() }
         }
         .onChange(of: appearanceRaw) { _, _ in
             applyAppearance(appearance)
@@ -113,7 +98,7 @@ struct ContentView: View {
     let schema = Schema([SavedPreset.self, UserSoundAsset.self])
     let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
     let container = try! ModelContainer(for: schema, configurations: [config])
-    return ContentView(viewModel: PlayerViewModel())
+    return ContentView(viewModel: PlayerViewModel(), window: WindowState())
         .modelContainer(container)
         .environment(UserSoundLibrary(modelContext: ModelContext(container)))
 }

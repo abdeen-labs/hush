@@ -15,7 +15,7 @@ struct MacScenes: Scene {
         Window("Hush", id: "main") {
             MacMainView(model: model)
                 .environment(model.library)
-                .opensSceneLinks(in: model.player) { model.scenes.refresh() }
+                .opensSceneLinks(in: model.player, onAdd: { model.scenes.refresh() })
         }
         .windowStyle(.hiddenTitleBar)
         .windowToolbarStyle(.unified)

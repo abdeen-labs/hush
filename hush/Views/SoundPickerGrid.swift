@@ -310,7 +310,7 @@ struct SoundPickerGrid: View {
             VStack(alignment: .leading, spacing: 10) {
                 MoodSectionHeader("Recent")
 
-                ScrollView(.horizontal, showsIndicators: false) {
+                ScrollView(.horizontal) {
                     HStack(spacing: 8) {
                         ForEach(sounds) { sound in
                             card(sound, caption: SoundLibraryShelves.caption(for: sound))
@@ -321,6 +321,7 @@ struct SoundPickerGrid: View {
                     }
                     .fixedSize(horizontal: false, vertical: true)
                 }
+                .scrollIndicators(.hidden)
                 // Bleed to the sheet edges while the first card stays
                 // aligned with the title.
                 .contentMargins(.horizontal, 16, for: .scrollContent)
@@ -472,7 +473,7 @@ private struct ShelfStrip: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-            ScrollView(.horizontal, showsIndicators: false) {
+            ScrollView(.horizontal) {
                 HStack(spacing: 8) {
                     ForEach(shelves) { shelf in
                         chip(shelf)
@@ -481,6 +482,7 @@ private struct ShelfStrip: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
             }
+            .scrollIndicators(.hidden)
             .onChange(of: current) { _, id in
                 guard let id else { return }
                 withAnimation(HushMotion.standard) { proxy.scrollTo(id, anchor: .center) }
