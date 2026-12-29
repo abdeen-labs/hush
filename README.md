@@ -62,7 +62,7 @@ No accounts. No analytics. No tracking. Your sounds, your device, your business.
 
 ## Building
 
-Open `hush.xcodeproj` in Xcode 27 or later and build the `hush` scheme for iOS 18+ or macOS 15+. The first build may ask for the Metal toolchain: `xcodebuild -downloadComponent MetalToolchain`.
+Open `hush.xcodeproj` in Xcode 27 or later and build the `hush` scheme for iOS 18+ or macOS 26.5+. The first build may ask for the Metal toolchain: `xcodebuild -downloadComponent MetalToolchain`.
 
 ## License
 

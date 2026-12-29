@@ -19,9 +19,9 @@ extension View {
         #endif
     }
 
-    /// The floating-control surface: Liquid Glass where the system has it, a
-    /// blur with a hairline where it doesn't. For controls that sit on the
-    /// seascape (faders, transport, pills), not for content rows.
+    /// The floating-control surface: Liquid Glass, or a blur with a hairline
+    /// before iOS 26. For controls that sit on the seascape (faders,
+    /// transport, pills), not for content rows.
     func hushGlass(in shape: some InsettableShape, tint: Color? = nil, interactive: Bool = false) -> some View {
         modifier(HushGlassModifier(shape: shape, tint: tint, interactive: interactive))
     }
@@ -38,7 +38,7 @@ private struct HushGlassModifier<S: InsettableShape>: ViewModifier {
             content
                 .background(tint.map { AnyShapeStyle($0) } ?? AnyShapeStyle(HushPalette.surface), in: shape)
                 .overlay(shape.strokeBorder(HushPalette.outlineStrong, lineWidth: 1))
-        } else if #available(iOS 26, macOS 26, *) {
+        } else if #available(iOS 26, *) {
             content.glassEffect(.regular.tint(tint).interactive(interactive), in: shape)
         } else {
             content

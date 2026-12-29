@@ -6,7 +6,7 @@ Thanks for your interest in contributing! Here's everything you need to get star
 
 1. Clone the repo
 2. Open `hush.xcodeproj` in Xcode 27 or later
-3. Build the `hush` scheme for iOS 18+ (simulator or device) or macOS 15+
+3. Build the `hush` scheme for iOS 18+ (simulator or device) or macOS 26.5+
 
 The seascape is a Metal shader. If the build can't find the Metal compiler, run `xcodebuild -downloadComponent MetalToolchain`.
 

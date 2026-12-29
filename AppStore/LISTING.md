@@ -1,6 +1,7 @@
-# App Store listing, 2.0
+# App Store listing
 
-Paste each block as it is. Limits are Apple's; `check_listing.py` counts them.
+The current listing: edit it in place for each release. Paste each block as it
+is. Limits are Apple's; `check_listing.py` counts them.
 Name, subtitle and categories are shared by iPhone, iPad and Mac. The rest is
 set per platform, so the Mac has its own blocks where it needs them.
 
@@ -19,7 +20,7 @@ Mix rain, white & brown noise
 ## Promotional text, iPhone and iPad
 
 ```promo
-Hush 2.0 is here: a living sea that moves with your mix, rain and surf made live on your device, 16 scenes, and a brand-new Mac app. Free, with no ads and no tracking.
+A living sea that moves with your mix: 114 sounds, 16 scenes, and rain and surf made live on your device. Now in Spotlight, too. Free, with no ads and no tracking.
 ```
 
 ## Promotional text, Mac
@@ -75,7 +76,9 @@ AND MORE
 • Import your own audio and loop it without a seam
 • Plays in the background, alongside music and podcasts
 • Works offline, with every sound in the app
-• Siri, Shortcuts and a Control Center button
+• Search for a scene in Spotlight, and it opens already playing
+• Start a scene with Siri or Shortcuts, and play or pause from Control Center
+• Open more than one window on iPad, all on the same mix
 • Made for iPhone, iPad and iPhone Duo, in light and dark
 • Works with VoiceOver, Dynamic Type and Reduce Motion
 
@@ -98,6 +101,7 @@ MADE FOR THE MAC
 • Play, pause, switch scenes and set levels from the menu bar, with the window closed
 • Your scenes in the sidebar, and every sound a search away
 • Keyboard shortcuts for all of it
+• Search for a scene in Spotlight, or start one with Siri or Shortcuts
 • Drop audio files on the window to import them
 • Plays alongside your music, or takes over the media keys if you like
 • Opens at login, if you want it to
@@ -133,17 +137,12 @@ Binaural beats need headphones. Hush is for listening and makes no health claims
 The Mac's first version has no What's New field.
 
 ```whats-new
-Hush 2.0 is a whole new Hush.
+Your scenes are now a search away.
 
-• A living sea: every mix paints its own water, sky and weather. The moon rises when you press play and sets as your timer runs out.
-• Eight new sounds made live: rainfall, surf, gusts, a fan, an airplane cabin, singing bowls, wind chimes and green noise. Most have a control of their own, like drizzle to downpour.
-• Seven new recordings: rain on a tin roof, a lake shore, a forest stream, cave drips, cicadas, a car cabin and pencil writing.
-• Brain Sounds: the beats and tones in one place, with Delta and Theta, two more pitches, Deep Hum and Glass Pad.
-• Motion: let a sound sway or orbit around you. Drift lets every level wander on its own.
-• Five new scenes: Night Flight, Lagoon, Temple Rain, Lake House and Road Trip. Gamma Focus is now called Pulse.
-• Your timer on the lock screen and in the Dynamic Island, a Control Center button, and new Shortcuts.
-• Share a scene as a link.
-• Hush is now on the Mac, too.
+• Spotlight: search for a scene by name, and it opens already playing.
+• Siri: on iOS 27 and iPadOS 27, ask Hush for a sound, like rain, and Siri can find a scene that has it.
+• iPad windows: Settings and the timer open only in the window you're using, and opening a second window no longer replaces your mix.
+• Security: Hush now has Apple's Enhanced Security protections turned on.
 
 Your saved scenes and imported sounds are right where you left them.
 ```
