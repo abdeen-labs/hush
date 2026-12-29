@@ -20,7 +20,7 @@ Mix rain, white & brown noise
 ## Promotional text, iPhone and iPad
 
 ```promo
-A living sea that moves with your mix: 114 sounds, 16 scenes, and rain and surf made live on your device. Now in Spotlight, too. Free, with no ads and no tracking.
+114 sounds, 16 scenes, live rain and surf, and a seascape that reacts to your mix. Search scenes in Spotlight. Free, with no ads or tracking.
 ```
 
 ## Promotional text, Mac
@@ -76,9 +76,9 @@ AND MORE
 • Import your own audio and loop it without a seam
 • Plays in the background, alongside music and podcasts
 • Works offline, with every sound in the app
-• Search for a scene in Spotlight, and it opens already playing
-• Start a scene with Siri or Shortcuts, and play or pause from Control Center
-• Open more than one window on iPad, all on the same mix
+• Find and play scenes directly from Spotlight
+• Start scenes with Siri or Shortcuts, or play and pause from Control Center
+• Open multiple windows on iPad, synced to the same mix
 • Made for iPhone, iPad and iPhone Duo, in light and dark
 • Works with VoiceOver, Dynamic Type and Reduce Motion
 
@@ -101,7 +101,7 @@ MADE FOR THE MAC
 • Play, pause, switch scenes and set levels from the menu bar, with the window closed
 • Your scenes in the sidebar, and every sound a search away
 • Keyboard shortcuts for all of it
-• Search for a scene in Spotlight, or start one with Siri or Shortcuts
+• Start scenes from Spotlight, Siri, or Shortcuts
 • Drop audio files on the window to import them
 • Plays alongside your music, or takes over the media keys if you like
 • Opens at login, if you want it to
@@ -137,14 +137,10 @@ Binaural beats need headphones. Hush is for listening and makes no health claims
 The Mac's first version has no What's New field.
 
 ```whats-new
-Your scenes are now a search away.
-
-• Spotlight: search for a scene by name, and it opens already playing.
-• Siri: on iOS 27 and iPadOS 27, ask Hush for a sound, like rain, and Siri can find a scene that has it.
-• iPad windows: Settings and the timer open only in the window you're using, and opening a second window no longer replaces your mix.
-• Security: Hush now has Apple's Enhanced Security protections turned on.
-
-Your saved scenes and imported sounds are right where you left them.
+• Search for your scenes in Spotlight by name or sound, and tap a result to open Hush and start playing.
+• On iOS 27 and iPadOS 27, ask Siri for a sound like rain and Hush will play a matching scene.
+• On iPad, Settings and Timer now open only in the active window, and opening another window won't replace your mix.
+• Enabled Apple's Enhanced Security protections.
 ```
 
 ## Categories
