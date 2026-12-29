@@ -14,7 +14,7 @@
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-GPL--3.0-green?style=for-the-badge" alt="License" />
   </a>
-  <img src="https://img.shields.io/badge/Platform-iOS_18+_|_macOS_15+-lightgrey?style=for-the-badge&logo=apple" alt="Platform" />
+  <img src="https://img.shields.io/badge/Platform-iOS_18+_|_macOS_26.5+-lightgrey?style=for-the-badge&logo=apple" alt="Platform" />
   <img src="https://img.shields.io/badge/Swift-6-orange?style=for-the-badge&logo=swift&logoColor=white" alt="Swift" />
 </p>
 

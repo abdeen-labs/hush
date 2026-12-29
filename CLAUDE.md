@@ -10,7 +10,7 @@ Hush is a focus sounds app for iPhone, iPad and Mac, built with SwiftUI and AVFo
 
 - Xcode 27+, one multiplatform target `hush` (scheme `hush`): **iOS 18+** and native **macOS 26.5+**. `hushWidgets` is an iOS-only widget extension embedded in it.
 - The project is folder-synced JSON (`hush.xcodeproj/project.xcproj`): new files join the target by being in the folder. Files `hushWidgets` shares with the app are listed there as membership exceptions.
-- Run the tests for **both** platforms; many are gated with `#if os(...)`. CI does the same on `xcode-27`.
+- Run the tests for **both** platforms; many are gated with `#if os(...)`. CI runs only the iOS tests, because GitHub has too few `xcode-27` machines for both, so run the Mac tests locally.
 - Set `HUSH_SILENT=1` (for tests, `TEST_RUNNER_HUSH_SILENT=1`) to mute debug builds. The Mac tests run inside the real app and would otherwise play out loud.
 - `TEST_RUNNER_HUSH_RENDER=1` also runs `MacRenderTests`, which attach pictures of the Mac app to the test results.
 

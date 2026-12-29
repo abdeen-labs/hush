@@ -3,8 +3,16 @@ name: Tests
 on:
   push:
     branches: [main]
+    # Nothing here is built or tested.
+    paths-ignore: &docs
+      - "**.md"
+      - "AppStore/**"
+      - "Assets/**"
+      - ".github/ISSUE_TEMPLATE/**"
+      - ".github/FUNDING.yml"
   pull_request:
     branches: [main]
+    paths-ignore: *docs
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -15,19 +23,11 @@ permissions:
 
 jobs:
   test:
-    name: Unit Tests (${{ matrix.name }})
+    name: Unit Tests (iOS)
     runs-on: xcode-27
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: iOS
-            destination: platform=iOS Simulator,name=iPhone 18 Pro
-          - name: macOS
-            destination: platform=macOS
 
     env:
-      # The Mac tests run inside the app; keep its audio engine muted.
+      # The tests run inside the app; keep its audio engine muted.
       TEST_RUNNER_HUSH_SILENT: "1"
 
     steps:
@@ -43,7 +43,7 @@ jobs:
           xcodebuild test \
             -project hush.xcodeproj \
             -scheme hush \
-            -destination '${{ matrix.destination }}' \
+            -destination 'platform=iOS Simulator,name=iPhone 18 Pro' \
             -resultBundlePath TestResults.xcresult \
             -skipPackagePluginValidation \
             CODE_SIGNING_ALLOWED=NO | xcbeautify
@@ -52,5 +52,5 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v5
         with:
-          name: TestResults-${{ matrix.name }}
+          name: TestResults
           path: TestResults.xcresult
